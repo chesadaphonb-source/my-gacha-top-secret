@@ -1,0 +1,11 @@
+{
+  "generator": "Built-in image_gen",
+  "file": "forest-foreground-v1.png",
+  "reference": "forest-clearing-v1.png (style, palette and lighting)",
+  "prompt": "Use case: stylized-concept. Asset type: two foreground foliage cutouts for depth compositing over an existing woodland game scene. Input image is a PAINTING STYLE, palette and lighting reference only. Create one wide landscape PNG sprite atlas with exactly TWO separate foliage clusters, a uniform TWO-COLUMN single-row layout, genuine alpha transparency everywhere outside the foliage. Left half: lush low woodland fern and broad moss-green leaves with a few slender meadow grass blades and tiny cream flowers, growing up from the bottom-left of its cell, arching inward gently toward the right. Right half: a different matching clump of ferns and rounded woodland leaves growing up from the bottom-right of its cell, arching inward gently toward the left. Full foliage silhouettes inside each half, transparent gap between the two clusters, no overlap. Dense base and airy individual leaf tips, organic asymmetrical silhouette, crisp painterly details, rich olive/forest green shaded undersides and soft honey-gold afternoon rim light. High quality 2.5D storybook game art matching the supplied meadow. These sit very close to the camera at the two bottom corners, with a broad open center in the website. NO soil platform, no rocks, no trees, no scenery, no sky, no water, no animals, no framed border, no cast shadows, no text, grid lines, labels, watermark or glow. Make the background truly transparent, do not paint a colored rectangle or checkerboard.",
+  "dimensions": [
+    2172,
+    724
+  ],
+  "layout": "Two equal 1086 by 724 cells; left and right foreground foliage, genuine alpha transparency."
+}

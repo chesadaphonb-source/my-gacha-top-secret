@@ -1,0 +1,87 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const C = require('../core.js');
+const Sheets = require('../sheet-sync.js');
+const { inspectServer } = require('../launch.js');
+const { projectId, buildId } = require('../serve.js');
+const response = (data, status = 200) => new Response(typeof data === 'string' ? data : JSON.stringify(data), { status });
+
+test('launcher reuses its current server and identifies outdated versions', async () => {
+  for (const [version, kind] of [[buildId, 'current'], ['older-build', 'outdated']]) {
+    const result = await inspectServer(async () => response({ app: 'cosmic-wish-local', projectId, buildId: version, pid: 1234 }));
+    assert.deepEqual(result, { kind, pid: 1234 });
+  }
+});
+test('launcher will not restart another project or an unrelated service', async () => {
+  assert.deepEqual(await inspectServer(async () => response({ app: 'cosmic-wish-local', projectId: 'another-checkout', pid: 1234 })), { kind: 'other' });
+  assert.deepEqual(await inspectServer(async url => url.endsWith('/__health') ? response('Not found', 404) : response('<title>Another application</title>')), { kind: 'other' });
+});
+test('launcher recognizes a legacy server only after checking its core source', async () => {
+  const core = fs.readFileSync(path.join(__dirname, '../core.js'), 'utf8');
+  const mockFetch = async url => url.endsWith('/__health') ? response('Not found', 404) : url.endsWith('/core.js') ? response(core) : response('<title>Cosmic Wish · ห้องควบคุมการสุ่ม</title>');
+  assert.deepEqual(await inspectServer(mockFetch), { kind: 'legacy' });
+  assert.deepEqual(await inspectServer(async () => { throw new Error('Connection refused'); }), { kind: 'offline' });
+});
+async function bootUi(withScenes = false) {
+  const elements = new Map(), warnings = [], stored = new Map(), scenes = [], writes = [];
+  function element() {
+    const handlers = new Map();
+    return { style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} }, dataset: {}, children: [], value: '', disabled: true,
+      addEventListener(type, fn) { handlers.set(type, fn); }, emit(type) { return handlers.get(type)?.({ target: this }); },
+      setAttribute(name, value) { this[name] = value; }, focus() {}, showModal() { this.open = true; }, close() { this.open = false; },
+      append(...children) { this.children.push(...children); }, replaceChildren(...children) { this.children = children; }, querySelectorAll() { return []; }, getContext() { return null; }
+    };
+  }
+  const get = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const match of html.matchAll(/\bid="([^"]+)"/g)) get(match[1]);
+  const tabs = [], panels = [];
+  for (const name of ['participants', 'prizes', 'sheet', 'history']) {
+    const suffix = name[0].toUpperCase() + name.slice(1);
+    const tab = get('tab' + suffix), panel = get('panel' + suffix);
+    tab.dataset.tab = name; panel.dataset.panel = name; tabs.push(tab); panels.push(panel);
+  }
+  const saved = C.createState();
+  saved.participants = [{ id: '001', name: 'ผู้ร่วมงาน', details: [] }]; saved.total = 1;
+  const original = structuredClone(saved);
+  const db = { transaction(store, mode) { if (mode === 'readwrite') writes.push(mode); return { objectStore() { return { get() { const request = { result: saved }; queueMicrotask(() => request.onsuccess()); return request; } }; } }; } };
+  const factory = { create() { const scene = { available: true, destroyed: false, getStats: () => ({ reduced: false }), setSpeed() {}, start() {}, pause() {}, destroy() { this.destroyed = true; } }; scenes.push(scene); return scene; } };
+  const sandbox = {
+    window: { WishCore: C, WishSheets: Sheets, WishAppearance: require('../appearance.js'),
+      ...(withScenes ? { ForestScene: factory, CosmicSpace: factory } : {}),
+      localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
+      crypto: require('node:crypto').webcrypto, addEventListener() {} },
+    document: { hidden: false, body: element(), getElementById: get, querySelector: get, querySelectorAll: selector => selector === '.manage-tab' ? tabs : selector === '[data-panel]' ? panels : [], createElement: element, addEventListener() {} },
+    indexedDB: { open() { const request = { result: db }; queueMicrotask(() => request.onsuccess()); return request; } },
+    matchMedia: () => ({ matches: false, addEventListener() {} }), structuredClone, console: { warn(...args) { warnings.push(args); }, error() {}, log() {} },
+    setTimeout: () => 1, clearTimeout() {}, URL, URLSearchParams, crypto: require('node:crypto').webcrypto
+  };
+  vm.createContext(sandbox); vm.runInContext(fs.readFileSync(path.join(__dirname, '../script.js'), 'utf8'), sandbox);
+  await new Promise(resolve => setImmediate(resolve));
+  return { get, warnings, sandbox, stored, scenes, writes, saved, original };
+}
+test('missing scene module still opens the saved activity and enables management', async () => {
+  const { get, warnings } = await bootUi();
+  assert.equal(get('loadButton').disabled, false); assert.equal(get('addPrizeButton').disabled, false);
+  assert.equal(get('poolCount').textContent, '1'); assert.equal(get('saveStatus').textContent, 'บันทึกในเครื่องแล้ว');
+  assert.equal(get('spaceViewButton').disabled, true); assert.equal(warnings.length, 1);
+});
+test('gear switches themes and management tabs without writing or changing the activity', async () => {
+  const { get, sandbox, stored, scenes, writes, saved, original } = await bootUi(true);
+  get('settingsButton').emit('click'); assert.equal(get('settingsDialog').open, true);
+  for (const name of ['space', 'forest']) {
+    const radio = get(name === 'space' ? 'themeSpace' : 'themeForest'); radio.value = name; radio.checked = true; radio.emit('change');
+    assert.equal(sandbox.document.body.dataset.theme, name);
+    assert.equal(JSON.parse(stored.get('wish-appearance-v1')).theme, name);
+  }
+  assert.equal(scenes.length, 3); assert.ok(scenes.slice(0, -1).every(scene => scene.destroyed));
+  get('openManageButton').emit('click'); assert.equal(get('managementDialog').open, true);
+  assert.equal(get('panelParticipants').hidden, false); assert.equal(get('panelPrizes').hidden, true);
+  get('tabPrizes').emit('click'); assert.equal(get('panelPrizes').hidden, false); assert.equal(get('panelParticipants').hidden, true);
+  get('openHistoryButton').emit('click'); assert.equal(get('panelHistory').hidden, false);
+  assert.deepEqual(saved, original); assert.equal(writes.length, 0); assert.equal(get('poolCount').textContent, '1');
+});

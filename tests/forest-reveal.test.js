@@ -1,0 +1,67 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const Reveal=require('../forest-reveal.js');
+function rig(width=1280,height=800){
+  const styles=[],stack=[],images=[],spriteFrames=new Set();let draws=0,arcs=0;
+  const gradient={addColorStop(offset,color){assert.ok(offset>=0&&offset<=1);styles.push(color);}};
+  const ctx={globalCompositeOperation:'source-over',globalAlpha:1,createLinearGradient:()=>gradient,createRadialGradient(...values){values.forEach(n=>assert.ok(Number.isFinite(n)));assert.ok(values[2]>=0&&values[5]>0);return gradient;},
+    save(){stack.push({composite:this.globalCompositeOperation,alpha:this.globalAlpha});},restore(){const item=stack.pop();assert.ok(item);this.globalCompositeOperation=item.composite;this.globalAlpha=item.alpha;}};
+  for(const name of ['fillRect','beginPath','closePath','clip','moveTo','lineTo','arc','ellipse','stroke','fill','translate','rotate','scale','quadraticCurveTo'])ctx[name]=(...values)=>{values.forEach(n=>assert.ok(Number.isFinite(n),name));draws++;if(name==='arc')arcs++;};
+  ctx.drawImage=(image,...values)=>{values.forEach(n=>assert.ok(Number.isFinite(n)));draws++;if(values.length===8){const [x,y,w,h]=values;assert.ok(x>=0&&y>=0&&x+w<=image.naturalWidth&&y+h<=image.naturalHeight);spriteFrames.add(image.src+','+x+','+y);}};
+  class FakeImage{constructor(){images.push(this)}set src(value){this._src=value;const png=fs.readFileSync(path.join(__dirname,'..',value));this.complete=true;this.naturalWidth=png.readUInt32BE(16);this.naturalHeight=png.readUInt32BE(20);}get src(){return this._src;}}
+  Object.defineProperty(ctx,'fillStyle',{set(value){if(typeof value==='string')styles.push(value);}});Object.defineProperty(ctx,'strokeStyle',{set(value){styles.push(value);}});
+  return {ctx,styles,images,spriteFrames,environment:{innerWidth:width,innerHeight:height,Image:FakeImage},canvas:{getContext:()=>ctx},get draws(){return draws;},get arcs(){return arcs;},stack};
+}
+test('sunset, rising swarm, full-screen veil and bat chase finish before the slower result reveal',()=>{
+  const phases=new Set();
+  for(let t=0;t<=Reveal.duration;t+=.025){const state=Reveal.sample(t);phases.add(state.phase);for(const key of ['sunset','night','rise','cover','chase','fog','progress'])assert.ok(state[key]>=0&&state[key]<=1);if(t<Reveal.revealAt)assert.equal(state.reveal,false);}
+  assert.equal(phases.size,5);assert.ok(Reveal.revealAt>=12);assert.ok(Reveal.sample(8).cover>.9);assert.equal(Reveal.sample(Reveal.revealAt).cover,0);assert.equal(Reveal.sample(Reveal.revealAt).chase,1);assert.equal(Reveal.sample(Reveal.revealAt).reveal,true);assert.equal(Reveal.sample(NaN).progress,0);
+});
+test('sunset, swarm, all six bat frames and afterglow draw finite geometry and release image handlers',()=>{
+  const r=rig(),effect=Reveal.create(r.canvas,{environment:r.environment,color:'#eab308',random:()=>.37});
+  for(const time of [0,.8,2.5,4,6,7,8.4,10,11.8])effect.paint(time);
+  for(let time=8.5;time<11.6;time+=.05)effect.paint(time);
+  assert.equal(r.spriteFrames.size,6);assert.equal(effect.getStats().imagesReady,true);
+  effect.paint(12.3,{revealed:true,age:.1});effect.paint(14.3,{revealed:true,age:2});
+  assert.ok(r.draws>1000);assert.ok(r.styles.some(style=>style.includes('234,179,8')));assert.equal(r.stack.length,0);assert.equal(r.ctx.globalCompositeOperation,'source-over');assert.equal(r.ctx.globalAlpha,1);
+  const arcs=r.arcs;effect.paint(17,{revealed:true,age:4});assert.equal(r.arcs,arcs);const before=r.draws;effect.destroy();effect.paint(4);assert.equal(r.draws,before);assert.equal(effect.getStats().disposed,true);assert.ok(r.images.every(image=>image.onerror===null&&image.onload===null));
+});
+test('fireflies rise across the screen and flee left-to-right ahead of the bat flock',()=>{
+  const p={u:.1,v:.3,delay:.2,depth:.6,phase:0},right={...p,u:.9};
+  const origin=Reveal.groundOrigin(p,1280,800),initial=Reveal.motePosition(p,0,1280,800);assert.equal(initial.x,origin.x);assert.equal(initial.y,origin.y);assert.ok(initial.y<800&&initial.y>400);
+  assert.ok(Reveal.motePosition({...p,v:.95},3.9,1280,800).y<origin.y);
+  for(const u of [.1,.5,.9])for(const v of [.1,.5,.9]){const q=Reveal.motePosition({...p,u,v},7.8,1280,800);assert.ok(q.x>0&&q.x<1280&&q.y>0&&q.y<800);assert.equal(q.flee,0);}
+  assert.ok(Reveal.motePosition(p,9.6,1280,800).flee>Reveal.motePosition(right,9.6,1280,800).flee);
+  const gone=Reveal.motePosition(right,Reveal.revealAt,1280,800);assert.equal(gone.flee,1);assert.ok(gone.x>1280&&gone.y<0);
+});
+test('mobile caps flock and swarm sizes; skipping never starts a late bat chase',()=>{
+  const small=rig(390,844),mobile=Reveal.create(small.canvas,{environment:small.environment,color:'invalid'}),large=rig(),desktop=Reveal.create(large.canvas,{environment:large.environment});
+  assert.ok(mobile.getStats().particles<desktop.getStats().particles);assert.ok(mobile.getStats().bats<desktop.getStats().bats);assert.equal(mobile.getStats().color,'#d8b65d');
+  mobile.paint(.2,{revealed:true,age:0});assert.equal(mobile.getStats().phase,5);assert.equal(mobile.getStats().frames.length,0);assert.ok(!small.styles.some(style=>style.startsWith('rgba(24,42,24,')));
+  mobile.paint(12.3,{revealed:true,age:12.1});assert.equal(mobile.getStats().frames.length,0);
+  desktop.paint(11.9,{revealed:true,age:0});desktop.paint(12.3,{revealed:true,age:.4});assert.equal(desktop.getStats().frames.length,0);
+  mobile.destroy();desktop.destroy();
+});
+test('bat chase has a six-pose fallback if sprite loading is unavailable',()=>{
+  const r=rig();delete r.environment.Image;const effect=Reveal.create(r.canvas,{environment:r.environment});const frames=new Set();
+  for(let t=8.5;t<10;t+=.05){effect.paint(t);effect.getStats().frames.forEach(frame=>frames.add(frame));}
+  assert.equal(frames.size,6);assert.equal(effect.getStats().imagesReady,false);effect.destroy();
+});
+
+test('firefly emission roots remain on visible dry grass across desktop, mobile and wide viewports',()=>{
+  const H=require('../forest-habitat.js');
+  for(const [width,height] of [[1280,800],[390,844],[2560,1080]])for(const u of [.02,.5,.98])for(const depth of [0,.5,1]){
+    const origin=Reveal.groundOrigin({u,depth,ground:.3},width,height);
+    assert.ok(origin.x>=0&&origin.x<=width&&origin.y>=0&&origin.y<=height);assert.ok(origin.worldY>=615);assert.ok(origin.worldX>H.waterRight(origin.worldY));
+  }
+});
+
+test('layered reveal draws far and mid passes separately and reserves foreground bats for the near pass',()=>{
+  const r=rig(),effect=Reveal.create(r.canvas,{environment:r.environment});
+  effect.paintLayer('far',9.4);const far=new Set(r.spriteFrames);assert.equal(far.size,0);
+  effect.paintLayer('mid',9.4);assert.ok(r.spriteFrames.size>0);effect.paint(9.4,{layered:true});assert.deepEqual(effect.getStats().passes,['far','mid','near']);
+  assert.equal(r.stack.length,0);effect.destroy();
+});

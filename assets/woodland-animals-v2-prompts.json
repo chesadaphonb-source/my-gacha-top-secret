@@ -1,0 +1,95 @@
+{
+  "generator": "Built-in image_gen",
+  "file": "forest-animals-v2.png",
+  "reference": "forest-clearing-v1.png (style and lighting only)",
+  "prompt": "Use case: stylized-concept. Asset type: production transparent PNG animal animation sprite atlas for a warm storybook woodland meadow web app. Input image: meadow background is a STYLE AND LIGHTING REFERENCE ONLY; do not reproduce the meadow. Create exactly TWELVE full-body animals in a precise FOUR COLUMNS by THREE ROWS grid on a genuinely transparent background. Landscape 4:3 composition, ideally 1536x1152, equal square cells. ROW ONE: the SAME gentle small spotted woodland DEER with modest antlers in four consecutive side-view WALK poses facing RIGHT. ROW TWO: the SAME cute beige woodland RABBIT with long ears in four consecutive side-view hopping/walking poses facing RIGHT. ROW THREE: the SAME red-brown woodland SQUIRREL with its complete fluffy curled tail in four consecutive side-view scampering poses facing RIGHT. Each row is four distinct temporal poses of one consistent character, not four different characters: frame 1 left legs reaching forward, frame 2 legs passing under body, frame 3 right legs reaching forward, frame 4 opposite passing pose. Rabbit frames: crouch, rear-leg push, stretched hop, landing. Squirrel alternates front/hind paws and tail sway subtly. Keep body identity, coat, volume and scale identical across each row, camera side view consistent, feet baseline consistent within row around 85% cell height, so animation loops smoothly. Maintain generous transparent margins between every cell, all ears, hooves, paws, antlers and tails fully inside their own cell. No overlapping figures. High-quality charming 2.5D painted game characters, soft fur, friendly natural anatomy, warm afternoon highlights, moss-green/cream/brown harmonious woodland palette. Absolutely no scenery, grass, ground, floor, cast shadows, decorations, labels, text, numbers, grid lines, watermark, glow or colored speckles. Clean anti-aliased silhouettes, alpha zero around the figures. Output a final usable sprite atlas, not a mockup.",
+  "dimensions": [
+    1448,
+    1086
+  ],
+  "species": [
+    "deer",
+    "rabbit",
+    "squirrel"
+  ],
+  "frames": [
+    [
+      [
+        20,
+        17,
+        323,
+        325
+      ],
+      [
+        420,
+        17,
+        285,
+        325
+      ],
+      [
+        746,
+        17,
+        318,
+        326
+      ],
+      [
+        1145,
+        17,
+        284,
+        325
+      ]
+    ],
+    [
+      [
+        44,
+        429,
+        276,
+        246
+      ],
+      [
+        411,
+        421,
+        266,
+        255
+      ],
+      [
+        742,
+        405,
+        298,
+        232
+      ],
+      [
+        1144,
+        422,
+        272,
+        254
+      ]
+    ],
+    [
+      [
+        24,
+        764,
+        318,
+        263
+      ],
+      [
+        391,
+        763,
+        312,
+        265
+      ],
+      [
+        746,
+        759,
+        319,
+        269
+      ],
+      [
+        1106,
+        768,
+        321,
+        261
+      ]
+    ]
+  ]
+}

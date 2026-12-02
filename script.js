@@ -1,652 +1,711 @@
-/* --- Configuration --- */
-const prizes = [
-    { name: "Rank 5 (General)", count: 50, color: "#65a5f0" }, 
-    { name: "Rank 4 (Rare)", count: 30, color: "#d376f0" },    
-    { name: "Rank 3 (Epic)", count: 15, color: "#d376f0" },    
-    { name: "Rank 2 (Vice)", count: 5, color: "#ffd700" },     
-    { name: "Rank 1 (Grand)", count: 3, color: "#ffd700" }     
-];
-
-/* --- Firebase Config --- */
-const firebaseConfig = {
-  apiKey: "AIzaSyBesRV471aZjkFADTCKWg_YfipTSY4CCts",
-  authDomain: "new-gacha.firebaseapp.com",
-  databaseURL: "https://new-gacha-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "new-gacha",
-  storageBucket: "new-gacha.firebasestorage.app",
-  messagingSenderId: "192874951341",
-  appId: "1:192874951341:web:9d3b3c58ef64b1526d8c24",
-  measurementId: "G-964CY2L5TC"
-};
-
-// Initialize Firebase
-if (!firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
-}
-const db = firebase.database();
-
-/* --- Variables --- */
-let participants = [];
-let headers = [];
-let currentTier = 0;
-let isWarping = false;
-let starColor = "#fff";
-let winnersHistory = {}; 
-let isAdmin = false;
-
-// ตรวจสอบว่าเป็น Admin หรือไม่จาก URL (?role=admin)
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.get('role') === 'admin') {
-    isAdmin = true;
-}
-
-function getDisplayData(winner) {
-    // กรณี 1: ข้อมูลแบบใหม่ (มี field ที่จัดมาแล้ว)
-    if (winner.displayId !== undefined && winner.displayName !== undefined) {
-        return {
-            id: winner.displayId,
-            name: winner.displayName,
-            details: winner.displayDetails || []
-        };
+'use strict';
+(() => {
+  const C = window.WishCore;
+  const Sheets = window.WishSheets;
+  const Appearance = window.WishAppearance;
+  const $ = id => document.getElementById(id);
+  const fmt = value => Number(value).toLocaleString('th-TH');
+  const clone = value => structuredClone(value);
+  let state, database, busy = false, locked = false, showing = false, pendingSync = false;
+  let channel, toastTimer, stopFlight = () => {}, revealFlight = () => {}, activeShow;
+  const actionDialog = $('actionDialog'), showDialog = $('showDialog');
+  let closeAction = () => {}, dialogBusy = false;
+  // Connection key deliberately stays in memory; backups and IndexedDB contain no key.
+  let sheetToken = '', sheetSending = false, sheetError = '';
+  let appearance = { theme: 'forest', paused: false, speed: 1 };
+  try { if (Appearance) appearance = Appearance.load(window.localStorage); } catch { /* In-memory settings remain available. */ }
+  let ambientScene, voyagePaused = appearance.paused, scenicView = false, fastCruise = appearance.speed > 1.25;
+  let managementOpener;
+  function refreshVoyage() {
+    const reduced = ambientScene?.getStats().reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const unavailable = !ambientScene?.available;
+    document.body.classList.toggle('motion-paused', !!(voyagePaused || showing || document.hidden || reduced || unavailable));
+    if (voyagePaused || showing || document.hidden || reduced) ambientScene?.pause(); else ambientScene?.start();
+    for (const id of ['motionButton', 'scenicPauseButton']) {
+      $(id).disabled = !!reduced || unavailable;
+      $(id).textContent = reduced ? 'ฉากนิ่งตามการตั้งค่าเครื่อง' : voyagePaused ? 'เดินทางต่อ' : 'หยุดฉาก';
+      $(id).setAttribute('aria-pressed', String(voyagePaused || reduced));
     }
-    // กรณี 2: ข้อมูลเก่า หรือคนดูที่เพิ่งได้ Headers มา (คำนวณสด)
-    let keys = (headers && headers.length > 0) ? headers : Object.keys(winner).filter(k => k !== '_id');
-    const idVal = winner._id || winner[keys[0]] || "-";
-    const nameVal = keys.length > 1 ? winner[keys[1]] : winner[keys[0]];
-    let detailList = [];
-    const startSubIndex = keys.length > 1 ? 2 : 1;
-    keys.slice(startSubIndex).forEach(k => {
-        if(winner[k] && winner[k] !== "-" && String(winner[k]).trim() !== "") {
-             detailList.push(`${k}: ${winner[k]}`);
+    $('sceneSpeedButton').disabled = !!reduced || unavailable;
+    $('spaceViewButton').disabled = unavailable;
+    $('motionEnabled').checked = !voyagePaused;
+    $('motionEnabled').disabled = !!reduced;
+    $('sceneSpeed').disabled = !!reduced;
+    $('motionSettingHint').textContent = reduced ? 'ระบบของคุณตั้งค่าให้ลดการเคลื่อนไหว จึงแสดงฉากนิ่ง' : 'เว็บจำธีมและการตั้งค่าบนเครื่องนี้ให้อัตโนมัติ';
+  }
+  function setScenicView(value) {
+    scenicView = value; document.body.classList.toggle('scenic-mode', value);
+    $('mainContent').inert = value; document.querySelector('.topbar').inert = value;
+    $('voyageControls').hidden = !value;
+    (value ? $('exitSpaceViewButton') : $('spaceViewButton')).focus({ preventScroll: true });
+    refreshVoyage();
+  }
+  function persistAppearance() {
+    appearance = { ...appearance, paused: voyagePaused };
+    try { if (Appearance) appearance = Appearance.save(window.localStorage, appearance); } catch { /* Do not block activity when preferences cannot be saved. */ }
+  }
+  function applyAppearance(next, persist = true) {
+    appearance = Appearance ? Appearance.normalize(next) : next;
+    voyagePaused = appearance.paused; fastCruise = appearance.speed > 1.25;
+    document.body.dataset.theme = appearance.theme;
+    const forest = appearance.theme === 'forest';
+    document.title = forest ? 'Forest Wish · สวนแห่งความโชคดี' : 'Cosmic Wish · ห้องควบคุมการสุ่ม';
+    $('themeMeta').setAttribute('content', forest ? '#edf0df' : '#071426');
+    $('brandSymbol').textContent = forest ? '❧' : '✦'; $('brandName').textContent = forest ? 'FOREST WISH' : 'COSMIC WISH';
+    $('brandTagline').textContent = forest ? 'A LITTLE NATURE. A LITTLE LUCK.' : 'YOUR JOURNEY THROUGH THE STARS';
+    $('themeEyebrow').textContent = forest ? 'WELCOME TO THE CLEARING' : 'WELCOME ABOARD · COSMIC–01';
+    $('themeTitle').textContent = forest ? 'สวนแห่งความโชคดี' : 'ออกเดินทางสู่ความโชคดี';
+    $('themeSubtitle').textContent = forest ? 'พักชมสัตว์เดินเล่น แล้วมาพบผู้โชคดีคนต่อไปด้วยกัน' : 'นั่งยานล่องชมดาว แล้ววาร์ปไปพบผู้โชคดีคนต่อไป';
+    $('drawHeading').textContent = forest ? 'ของขวัญจากลานป่า' : 'WARP CONTROL';
+    $('drawButton').textContent = forest ? '✿ เริ่มสุ่มรางวัล' : '✦ เริ่มสุ่ม · WARP';
+    $('previewButton').textContent = '▷ Preview';
+    $('spaceViewButton').textContent = forest ? '❧ ชมลานป่า' : '✧ ชมอวกาศ';
+    $('scenicHeading').textContent = forest ? 'FOREST OBSERVATION' : 'OBSERVATION DECK';
+    $('scenicHint').textContent = forest ? 'พักชมสัตว์และธรรมชาติในลานป่า' : 'ขยับเมาส์เพื่อมองรอบยาน';
+    $('themeForest').checked = forest; $('themeSpace').checked = !forest;
+    $('sceneSpeed').value = String(appearance.speed);
+    $('speedReadout').textContent = appearance.speed < 1 ? 'นุ่มนวล' : appearance.speed > 1 ? 'คึกคัก' : 'ปกติ';
+    $('sceneSpeedButton').textContent = fastCruise ? 'กลับสู่ความเร็วปกติ' : 'เพิ่มความเร็วฉาก';
+    $('sceneSpeedButton').setAttribute('aria-pressed', String(fastCruise));
+    const previous = ambientScene; ambientScene = null;
+    try {
+      const factories = { forest: window.ForestScene, space: window.CosmicSpace };
+      const options = { cockpit: false, onAssetError: () => toast('ภาพฉากโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) };
+      if (Appearance) ambientScene = Appearance.replaceScene(previous, appearance.theme, $('spaceCanvas'), factories, options);
+      else { previous?.destroy(); if (!factories[appearance.theme]?.create) throw new Error('Scene renderer is unavailable'); ambientScene = factories[appearance.theme].create($('spaceCanvas'), options); }
+      ambientScene.setSpeed(appearance.speed);
+    } catch (error) { console.warn('Scene unavailable:', error.message); toast('ฉากโหลดไม่ครบ แต่ยังจัดกิจกรรมได้ ลองเปิด start.cmd ใหม่', true); }
+    refreshVoyage();
+    if (persist) persistAppearance();
+    if (state) render();
+  }
+  function setManagementTab(name, focus = false) {
+    const valid = ['participants', 'prizes', 'sheet', 'history'].includes(name) ? name : 'participants';
+    document.querySelectorAll('.manage-tab').forEach(button => { const active = button.dataset.tab === valid; button.classList.toggle('active', active); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1; if (active && focus) button.focus(); });
+    document.querySelectorAll('[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== valid; });
+  }
+  function openManagement(tab = 'participants', opener = $('openManageButton')) {
+    if (showing) return;
+    managementOpener = opener; setManagementTab(tab);
+    if (!$('managementDialog').open) $('managementDialog').showModal();
+  }
+
+  function node(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function toast(message, error = false) {
+    clearTimeout(toastTimer); $('toast').textContent = message;
+    $('toast').classList.toggle('error', error); $('toast').hidden = false;
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, error ? 9000 : 4500);
+  }
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('cosmic-wish-local', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('activity');
+      request.onsuccess = () => {
+        request.result.onversionchange = () => { request.result.close(); location.reload(); };
+        resolve(request.result);
+      };
+      request.onerror = () => reject(new Error('เปิดที่เก็บข้อมูลในเบราว์เซอร์ไม่ได้ กรุณาเปิดผ่าน localhost ในโหมดปกติ'));
+      request.onblocked = () => reject(new Error('กรุณาปิดแท็บ Cosmic Wish เดิม แล้วลองเปิดใหม่'));
+    });
+  }
+  function readState() {
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction('activity', 'readonly'), request = tx.objectStore('activity').get('current');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  // Compare and write in one transaction: another tab cannot consume the same pool.
+  function writeState(next, expectedRevision) {
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction('activity', 'readwrite'), store = tx.objectStore('activity');
+      let conflict = false;
+      const request = store.get('current');
+      request.onsuccess = () => {
+        const actual = request.result?.revision ?? -1;
+        if (actual !== expectedRevision) { conflict = true; tx.abort(); return; }
+        store.put(next, 'current');
+      };
+      tx.oncomplete = () => resolve(next);
+      tx.onerror = () => reject(new Error('บันทึกกิจกรรมไม่สำเร็จ กรุณาตรวจพื้นที่จัดเก็บ แล้วลองใหม่'));
+      tx.onabort = () => reject(new Error(conflict ? 'กิจกรรมเปลี่ยนจากอีกแท็บแล้ว กรุณาตรวจข้อมูลล่าสุดและทำรายการอีกครั้ง' : 'บันทึกไม่สำเร็จ ยังไม่ได้เปลี่ยนข้อมูลกิจกรรม'));
+    });
+  }
+  async function syncState() {
+    if (busy || dialogBusy || sheetSending) { pendingSync = true; return; }
+    const fresh = await readState();
+    if (!fresh || (state && fresh.revision === state.revision)) return;
+    const pinChanged = JSON.stringify(fresh.pin) !== JSON.stringify(state?.pin);
+    if (fresh.sheetConnection?.endpoint !== state?.sheetConnection?.endpoint) sheetToken = '';
+    state = fresh;
+    if (pinChanged) locked = !!state.pin;
+    if (showing) closeShow();
+    if (actionDialog.open) closeAction(null);
+    if (state.source.startsWith('https://')) $('sheetUrl').value = state.source;
+    render();
+    toast('อัปเดตกิจกรรมล่าสุดจากอีกแท็บแล้ว');
+  }
+  async function mutate(transform, allowLocked = false, allowShowing = false) {
+    if (!state || busy || (showing && !allowShowing)) throw new Error('กรุณารอการทำงานปัจจุบันให้เสร็จ');
+    if (locked && !allowLocked) throw new Error('กรุณาปลดล็อกการควบคุมก่อน');
+    busy = true; render();
+    $('saveStatus').textContent = 'กำลังบันทึก…';
+    try {
+      const next = transform(clone(state));
+      next.revision = state.revision + 1;
+      await writeState(next, state.revision);
+      state = next; channel?.postMessage({ revision: state.revision });
+      return state;
+    } catch (error) {
+      pendingSync = true; throw error;
+    } finally {
+      busy = false; render();
+      if (pendingSync && !dialogBusy) { pendingSync = false; await syncState(); }
+    }
+  }
+  const selectedPrize = () => state?.prizes.find(p => p.id === state.selectedPrizeId) || state?.prizes[0];
+  function render() {
+    if (!state) return;
+    const unavailable = busy || showing || sheetSending, controlsOff = unavailable || locked;
+    const prize = selectedPrize(), count = prize ? C.remaining(state, prize) : 0;
+    const winners = state.total - state.participants.length;
+    $('saveStatus').textContent = locked ? 'ล็อกการควบคุมแล้ว' : 'บันทึกในเครื่องแล้ว';
+    $('saveStatus').classList.remove('error');
+    $('lockButton').textContent = state.pin ? (locked ? 'ปลดล็อกการควบคุม' : 'ล็อกการควบคุม') : 'ตั้ง PIN ควบคุม';
+    $('lockButton').disabled = unavailable;
+    $('modeBadge').textContent = locked ? 'ล็อกการควบคุม' : !state.total ? 'พร้อมตั้งค่ากิจกรรม' : !state.participants.length ? 'แจกครบทุกคนแล้ว' : 'พร้อมสุ่มรางวัล';
+    for (const id of ['loadButton', 'sheetUrl', 'csvFile', 'addPrizeButton', 'restoreFile', 'resetButton']) $(id).disabled = controlsOff;
+    $('backupButton').disabled = unavailable || locked;
+    $('exportButton').disabled = unavailable || locked || !state.draws.length;
+    $('previewButton').disabled = unavailable || !prize;
+    $('drawButton').disabled = controlsOff || !count || state.participants.length < count;
+    $('prizeSelect').disabled = unavailable;
+    $('selectedName').textContent = prize?.name || 'เพิ่มรางวัลเพื่อเริ่มต้น';
+    document.querySelector('.draw-panel').style.setProperty('--prize-color', prize?.color || '#8b5cf6');
+    $('drawCount').textContent = fmt(count); $('poolCount').textContent = fmt(state.participants.length);
+    $('drawHint').textContent = locked ? 'ปลดล็อกเพื่อโหลดรายชื่อ แก้รางวัล หรือสุ่มจริง' : !state.total ? 'โหลดรายชื่อจาก Sheet CSV เพื่อเริ่มกิจกรรม' : !count ? 'รางวัลนี้สุ่มครบแล้ว เลือกรางวัลถัดไปหรือปรับจำนวน' : state.participants.length < count ? `ผู้มีสิทธิ์ไม่พอ กรุณาปรับจำนวนให้ไม่เกิน ${fmt(state.participants.length)} รางวัล` : 'บันทึกผลก่อนแสดงแอนิเมชัน · ผู้ได้รับรางวัลจะไม่ถูกสุ่มซ้ำ';
+    $('prizeSelect').replaceChildren(...state.prizes.map(p => {
+      const option = node('option', '', `${p.name} · เหลือ ${fmt(C.remaining(state, p))} รางวัล`); option.value = p.id; return option;
+    }));
+    $('prizeSelect').value = prize?.id || '';
+    $('prizeList').replaceChildren(...state.prizes.map(p => {
+      const row = node('div', 'prize-row' + (p.id === prize?.id ? ' selected' : ''));
+      row.style.setProperty('--prize-color', p.color);
+      const swatch = node('span', 'prize-swatch'); swatch.setAttribute('aria-hidden', 'true');
+      const pick = node('button', 'prize-pick'); pick.disabled = unavailable;
+      pick.append(node('strong', '', p.name), node('small', '', `แจกแล้ว ${fmt(C.awarded(state, p.id))} / ${fmt(p.count)}`));
+      const progress = node('span', 'prize-progress');
+      progress.setAttribute('aria-hidden', 'true'); progress.style.setProperty('--progress', `${Math.min(100, C.awarded(state, p.id) / p.count * 100)}%`);
+      progress.append(node('span')); pick.append(progress);
+      pick.addEventListener('click', () => selectPrize(p.id));
+      const amount = node('div', 'prize-amount', fmt(C.remaining(state, p))); amount.append(node('small', '', 'คงเหลือ'));
+      const edit = node('button', 'icon-button', '✎'); edit.setAttribute('aria-label', `แก้ไข ${p.name}`); edit.disabled = controlsOff;
+      edit.addEventListener('click', () => editPrize(p.id));
+      const remove = node('button', 'icon-button', '×'); remove.setAttribute('aria-label', `ลบ ${p.name}`);
+      remove.disabled = controlsOff || state.prizes.length === 1 || C.awarded(state, p.id) > 0;
+      remove.title = C.awarded(state, p.id) > 0 ? 'รางวัลที่มีผู้ชนะแล้วไม่สามารถลบได้' : 'ลบรางวัล';
+      remove.addEventListener('click', () => removePrize(p.id));
+      row.append(swatch, pick, amount, edit, remove); return row;
+    }));
+    $('prizeSummary').textContent = `${fmt(state.prizes.length)} ประเภท · ${fmt(state.prizes.reduce((sum, p) => sum + p.count, 0))} รางวัล`;
+    $('sourceSummary').textContent = state.total ? `โหลดแล้ว ${fmt(state.total)} คน · ${new Date(state.importedAt).toLocaleDateString('th-TH')}` : 'ยังไม่ได้โหลดรายชื่อ';
+    $('sampleWrap').hidden = !state.participants.length;
+    $('sampleRows').replaceChildren(...state.participants.slice(0, 3).map(p => {
+      const row = node('div', 'sample-row'); row.append(node('code', '', p.id), node('span', '', p.name)); return row;
+    }));
+    $('totalStat').textContent = fmt(state.total); $('winnerStat').textContent = fmt(winners);
+    $('remainingStat').textContent = fmt(state.participants.length); $('roundStat').textContent = fmt(state.draws.length);
+    $('lastResultButton').hidden = !state.draws.length;
+    $('lastResultButton').disabled = unavailable;
+    renderHistory();
+    renderSheetStatus();
+  }
+  function renderHistory() {
+    const container = $('historyContent');
+    if (!state.draws.length) {
+      const empty = node('div', 'empty-state'); empty.append(node('span', '', '✧'), node('p', '', 'เรื่องราวของผู้โชคดีจะเริ่มต้นที่นี่')); container.replaceChildren(empty); return;
+    }
+    const openIds = new Set([...container.querySelectorAll('details[open]')].map(el => el.dataset.id));
+    container.replaceChildren(...state.draws.slice().reverse().map(draw => {
+      const group = node('details', 'history-group'); group.dataset.id = draw.id; group.open = openIds.has(draw.id);
+      const summary = node('summary');
+      summary.append(node('strong', '', draw.prize.name), node('span', 'pill', `${fmt(draw.winners.length)} คน`));
+      const time = node('time', '', new Date(draw.at).toLocaleString('th-TH')); time.dateTime = draw.at; summary.append(time);
+      // Build participant cards only when expanded (large draws remain responsive).
+      const build = () => {
+        if (!group.open || group.children.length > 1) return;
+        const list = node('div', 'winner-list');
+        draw.winners.forEach(p => { const record = node('div', 'winner-record'); record.append(node('small', '', p.id), node('strong', '', p.name), node('p', '', p.details.map(d => `${d.label}: ${d.value}`).join(' · '))); list.append(record); });
+        group.append(list);
+      };
+      group.append(summary); group.addEventListener('toggle', build); build(); return group;
+    }));
+  }
+  function formDialog({ title, description, fields = [], confirm = 'บันทึก', decorate, submit }) {
+    if (actionDialog.open) return Promise.resolve(null);
+    return new Promise(resolve => {
+      $('dialogTitle').textContent = title; $('dialogDescription').textContent = description;
+      $('dialogError').textContent = ''; $('dialogConfirm').textContent = confirm;
+      $('dialogFields').replaceChildren();
+      const inputs = {};
+      fields.forEach(field => {
+        const wrapper = node('div', 'field'), label = node('label', '', field.label), input = node('input');
+        input.id = `field-${field.key}`; input.name = field.key; input.type = field.type || 'text'; input.value = field.value ?? ''; input.required = field.required !== false;
+        if (field.maxLength) input.maxLength = field.maxLength;
+        if (field.min !== undefined) input.min = field.min;
+        if (field.max !== undefined) input.max = field.max;
+        if (field.type === 'password') { input.inputMode = field.numeric === false ? 'text' : 'numeric'; input.autocomplete = 'off'; }
+        if (field.type === 'checkbox') { input.checked = !!field.value; input.required = false; }
+        label.htmlFor = input.id; wrapper.append(label, input); $('dialogFields').append(wrapper); inputs[field.key] = input;
+      });
+      decorate?.($('dialogFields'));
+      closeAction = value => {
+        if (dialogBusy) return;
+        actionDialog.close(); $('dialogForm').onsubmit = null; resolve(value);
+      };
+      $('dialogForm').onsubmit = async event => {
+        event.preventDefault(); if (dialogBusy) return;
+        dialogBusy = true; $('dialogConfirm').disabled = true; $('dialogError').textContent = '';
+        try {
+          const values = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.type === 'checkbox' ? input.checked : input.value]));
+          const result = await submit(values);
+          dialogBusy = false; closeAction(result ?? true);
+        } catch (error) { $('dialogError').textContent = error.message || 'ทำรายการไม่สำเร็จ'; }
+        finally {
+          dialogBusy = false; $('dialogConfirm').disabled = false;
+          if (pendingSync) { pendingSync = false; await syncState().catch(error => toast(error.message, true)); }
         }
+      };
+      actionDialog.showModal();
+      if (fields.length) inputs[fields[0].key].focus(); else $('dialogCancel').focus();
     });
-    return { id: idVal, name: nameVal, details: detailList };
-}
+  }
+  $('dialogCancel').addEventListener('click', () => closeAction(null));
+  $('dialogClose').addEventListener('click', () => closeAction(null));
+  actionDialog.addEventListener('cancel', event => { event.preventDefault(); closeAction(null); });
 
-/* =========================================
-   1. INIT & LISTENER SYSTEM
-   ========================================= */
-
-window.onload = function() {
-    console.log("System Start. Role:", isAdmin ? "ADMIN" : "AUDIENCE");
-    prizes.forEach(p => {
-        if (!winnersHistory[p.name]) winnersHistory[p.name] = [];
+  function selectPrize(id) {
+    if (busy || showing) return;
+    // Selection is presentational while locked; it never edits the prize or pool.
+    if (locked) { state.selectedPrizeId = id; render(); return; }
+    mutate(s => ({ ...s, selectedPrizeId: id })).catch(error => toast(error.message, true));
+  }
+  async function editPrize(id) {
+    if (locked || busy) return;
+    const existing = state.prizes.find(p => p.id === id);
+    if (!existing && state.prizes.length >= 200) return toast('เพิ่มได้สูงสุด 200 ประเภทรางวัล', true);
+    await formDialog({
+      title: existing ? 'แก้ไขรางวัล' : 'เพิ่มรางวัลใหม่', description: existing ? `แจกไปแล้ว ${fmt(C.awarded(state, id))} รางวัล · เปลี่ยนชื่อได้โดยประวัติเดิมยังคงอยู่` : 'กำหนดชื่อ จำนวน และสีประจำรางวัลสำหรับการเดินทางครั้งนี้',
+      fields: [
+        { key: 'name', label: 'ชื่อรางวัล', value: existing?.name || '', maxLength: 100 },
+        { key: 'count', label: 'จำนวนรางวัลทั้งหมด', type: 'number', min: Math.max(1, existing ? C.awarded(state, id) : 1), max: 20000, value: existing?.count || 1 },
+        { key: 'color', label: 'สีประจำรางวัลและแอนิเมชัน', type: 'color', value: existing?.color || '#70d9da' }
+      ],
+      submit: async values => {
+        const prize = { id: existing?.id || crypto.randomUUID(), name: values.name.trim(), count: Number(values.count), color: values.color };
+        C.validatePrize(prize, existing ? C.awarded(state, id) : 0);
+        await mutate(s => { if (existing) s.prizes = s.prizes.map(p => p.id === id ? prize : p); else s.prizes.push(prize); s.selectedPrizeId = prize.id; return s; });
+        toast('บันทึกรางวัลแล้ว');
+      }
     });
+  }
+  async function removePrize(id) {
+    if (locked || busy || state.prizes.length < 2 || C.awarded(state, id)) return;
+    const prize = state.prizes.find(p => p.id === id);
+    await formDialog({ title: 'ลบรางวัลนี้?', description: prize.name, confirm: 'ลบรางวัล', submit: async () => {
+      await mutate(s => { s.prizes = s.prizes.filter(p => p.id !== id); if (s.selectedPrizeId === id) s.selectedPrizeId = s.prizes[0].id; return s; }); toast('ลบรางวัลแล้ว');
+    } });
+  }
+  async function importCSV(text, source) {
+    if (locked) throw new Error('กรุณาปลดล็อกการควบคุมก่อน');
+    if (/^\s*(?:<!doctype|<html)/i.test(text)) throw new Error('ลิงก์ส่งกลับเป็นหน้าเว็บ กรุณาเผยแพร่ชีตเป็น CSV หรือเลือกไฟล์ CSV จากเครื่อง');
+    const parsed = C.parseCSV(text);
+    await formDialog({ title: 'ตรวจรายชื่อก่อนเริ่ม', description: `พบผู้เข้าร่วม ${fmt(parsed.participants.length)} คน · ${parsed.headers.length} คอลัมน์\n${state.total ? 'การโหลดชุดนี้จะแทนที่รายชื่อและล้างผลการสุ่มของกิจกรรมปัจจุบัน กรุณาสำรองข้อมูลก่อนยืนยัน' : 'ตรวจตัวอย่างรายชื่อ แล้วกดยืนยันเพื่อนำเข้ากิจกรรม'}`, confirm: 'ยืนยันใช้รายชื่อชุดนี้',
+      decorate: container => { const preview = node('div', 'import-preview'); parsed.participants.slice(0, 5).forEach(p => preview.append(node('p', '', `${p.id} · ${p.name}`))); container.append(preview); },
+      submit: async () => {
+        await mutate(s => ({ ...s, sessionId: crypto.randomUUID(), participants: parsed.participants, total: parsed.participants.length, draws: [], source, importedAt: new Date().toISOString() }));
+        toast(`โหลดรายชื่อ ${fmt(parsed.participants.length)} คนแล้ว`);
+      }
+    });
+  }
+  async function loadSheet() {
+    if (locked || busy || showing) return;
+    let text, url;
+    try {
+      url = C.normalizeSheetURL($('sheetUrl').value.trim());
+      busy = true; render(); $('loadButton').textContent = 'กำลังโหลด…';
+      const response = await fetch(url, { signal: AbortSignal.timeout(25000), credentials: 'omit', cache: 'no-store' });
+      if (!response.ok) throw new Error(`โหลดชีตไม่ได้ (${response.status}) กรุณาตรวจการเผยแพร่และสิทธิ์เข้าถึง`);
+      if (Number(response.headers.get('content-length')) > 10 * 1024 * 1024) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
+      text = await response.text();
+      if (new Blob([text]).size > 10 * 1024 * 1024) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
+    } catch (error) { toast(error.name === 'TimeoutError' ? 'โหลดชีตนานเกินไป กรุณาลองใหม่' : error.message === 'Failed to fetch' ? 'เข้าถึง CSV ไม่ได้ กรุณาตรวจอินเทอร์เน็ต/การเผยแพร่ชีต หรือเลือกไฟล์ CSV จากเครื่อง' : error.message, true); }
+    finally { busy = false; $('loadButton').textContent = 'โหลดรายชื่อ'; render(); if (pendingSync) { pendingSync = false; await syncState(); } }
+    if (text !== undefined) await importCSV(text, url).catch(error => toast(error.message, true));
+  }
 
-    if (isAdmin) {
-        // Admin: แสดงปุ่ม Setup
-        document.getElementById('setupContainer').style.display = 'flex';
-        document.getElementById('adminControls').style.display = 'block';
-        document.getElementById('resultControls').style.display = 'flex';
+  function demoDraw(prize) {
+    const names = ['นักเดินทางแห่งแสง', 'ผู้ค้นพบดาวดวงใหม่', 'นักสะสมความโชคดี', 'ผู้พิทักษ์ทางช้างเผือก', 'นักสำรวจจักรวาล', 'เจ้าของคำอธิษฐาน'];
+    return { id: 'preview', at: new Date().toISOString(), prize: clone(prize), winners: names.slice(0, Math.min(prize.count, 6)).map((name, i) => ({ id: `DEMO-${String(i + 1).padStart(3, '0')}`, name, details: [{ label: 'ข้อมูล', value: 'รายชื่อจำลองสำหรับ Preview' }] })) };
+  }
+  async function startDraw() {
+    if (locked || busy || showing) return;
+    const prize = selectedPrize(), count = C.remaining(state, prize);
+    if (!count || state.participants.length < count) return;
+    const result = await formDialog({ title: 'พร้อมเปิดรายชื่อผู้โชคดีแล้ว?', description: `${prize.name}\nสุ่ม ${fmt(count)} คน จากผู้มีสิทธิ์ ${fmt(state.participants.length)} คน\nเมื่อยืนยันจะบันทึกผลและตัดสิทธิ์ทันที แม้ข้ามแอนิเมชันหรือรีเฟรชหน้า`, confirm: 'ยืนยันและเริ่มสุ่ม',
+      submit: async () => {
+        let draw;
+        await mutate(s => { const result = C.makeDraw(s, prize.id); draw = result.draw; return result.next; });
+        return draw;
+      }
+    });
+    if (result) {
+      showFlight(result, false);
+      if (state.sheetConnection?.auto && sheetToken) syncSheets();
+    }
+  }
+
+  function showFlight(draw, preview, immediate = false) {
+    if (showing) closeShow();
+    activeShow = { draw, preview }; showing = true; refreshVoyage(); render();
+    showDialog.style.setProperty('--show-color', draw.prize.color);
+    const forest = appearance.theme === 'forest';
+    showDialog.classList.toggle('forest-charging', forest);
+    showDialog.classList.toggle('forest-evening', forest);
+    $('showBrand').textContent = forest ? '❧ FOREST WISH' : '✦ COSMIC WISH';
+    $('showMode').textContent = preview ? 'PREVIEW · ไม่บันทึกผล' : 'ผลจริง · บันทึกในเครื่องแล้ว';
+    $('showMode').classList.toggle('preview', preview);
+    $('flightCaption').hidden = false; $('revealPanel').hidden = true; $('skipButton').hidden = false;
+    $('flightPhase').textContent = forest ? 'SUNSET OVER THE CLEARING' : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? 'พระอาทิตย์กำลังลับขอบฟ้า' : 'เตรียมระบบขับเคลื่อนวาร์ป';
+    $('flightPrize').textContent = draw.prize.name; $('flightProgress').style.width = '0%';
+    $('resultGrid').replaceChildren(); showDialog.showModal(); showDialog.scrollTop = 0;
+    let revealed = false;
+    revealFlight = () => {
+      if (revealed) return; revealed = true;
+      showDialog.classList.remove('forest-charging');
+      $('flightCaption').hidden = true; $('revealPanel').hidden = false; $('skipButton').hidden = true;
+      $('revealEyebrow').textContent = preview ? 'PREVIEW · นี่คือรายชื่อจำลอง' : forest ? 'A GIFT FROM THE CLEARING' : 'THE STARS HAVE CHOSEN';
+      $('revealTitle').textContent = draw.prize.name;
+      $('revealDescription').textContent = preview ? `ตัวอย่าง ${draw.winners.length} ใบ · ไม่ใช้รายชื่อจริงและไม่เปลี่ยนผลกิจกรรม` : `ยินดีกับผู้โชคดีทั้ง ${fmt(draw.winners.length)} คน · ผลบันทึกไว้ในประวัติแล้ว`;
+      $('replayButton').hidden = !preview;
+      renderResultCards(draw.winners, 0);
+      $('closeShowButton').focus({ preventScroll: true });
+    };
+    try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight) : animateUniverse(draw.prize.color, () => revealed, revealFlight); }
+    catch (error) { console.warn('Warp animation unavailable:', error.message); stopFlight = () => {}; revealFlight(); }
+    if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) revealFlight();
+  }
+  function renderResultCards(winners, start) {
+    const grid = $('resultGrid'); grid.classList.toggle('few', winners.length <= 3);
+    grid.querySelector('.more-results')?.remove();
+    const chunk = winners.slice(start, start + 100);
+    chunk.forEach((p, index) => {
+      const card = node('article', 'result-card'); card.style.setProperty('--delay', `${Math.min(index, 14) * .055}s`);
+      const kicker = node('div', 'card-kicker', appearance.theme === 'forest' ? 'LUCKY GIFT FOUND' : 'LUCKY STAR DISCOVERED'); kicker.setAttribute('aria-hidden', 'true'); card.append(kicker);
+      card.append(node('div', 'card-id', p.id), node('h3', '', p.name));
+      p.details.forEach(d => card.append(node('p', '', `${d.label}: ${d.value}`))); grid.append(card);
+    });
+    if (start + chunk.length < winners.length) {
+      const more = node('button', 'button secondary more-results', `แสดงเพิ่ม (${fmt(winners.length - start - chunk.length)} คน)`);
+      more.addEventListener('click', () => renderResultCards(winners, start + chunk.length)); grid.append(more);
+    }
+  }
+  function closeShow() {
+    stopFlight(); showing = false; activeShow = null; showDialog.classList.remove('forest-charging', 'forest-evening'); showDialog.close(); refreshVoyage(); render();
+  }
+  $('skipButton').addEventListener('click', () => revealFlight());
+  $('closeShowButton').addEventListener('click', closeShow);
+  $('replayButton').addEventListener('click', () => { const prize = clone(activeShow.draw.prize); showFlight(demoDraw(prize), true); });
+  showDialog.addEventListener('cancel', event => { event.preventDefault(); if (!$('revealPanel').hidden) closeShow(); else revealFlight(); });
+
+  function animateForest(hex, isRevealed, reveal) {
+    const canvas = $('warpCanvas');
+    if (!canvas.getContext('2d') || !window.ForestScene?.create) { reveal(); return () => {}; }
+    const scene = window.ForestScene.create(canvas, { autoStart: false });
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { scene.paint(0); reveal(); return () => scene.destroy(); }
+    const effects = window.ForestReveal?.create(canvas, { color: hex, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
+    let frameId, stopped = false, phase = -1, previous = performance.now(), revealedAt = null; const start = previous;
+    const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['A SEA OF FIREFLIES','แสงหิ่งห้อยปกคลุมทั่วทั้งป่า'],['THE NIGHT CHASE','ฝูงค้างคาวมาแล้ว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
+    function frame(now) {
+      if (stopped) return;
+      const elapsed = Math.max(0,(now-start)/1000);
+      const state = effects?.sample(elapsed) || { progress: Math.min(1,elapsed/12.2), phase: elapsed<3.8?0:elapsed<6.8?1:elapsed<8.5?2:elapsed<11.7?3:4, sunset: Math.min(1,elapsed/3.5), fog: .025, reveal: elapsed>=12.2 };
+      if (state.reveal && !isRevealed()) reveal();
+      const revealed = isRevealed();
+      if (revealed && revealedAt === null) revealedAt = now;
+      const age = revealedAt === null ? 0 : (now-revealedAt)/1000;
+      const layers=effects?.paintLayer?{far:()=>effects.paintLayer('far',elapsed,{revealed,age}),mid:()=>effects.paintLayer('mid',elapsed,{revealed,age})}:null;
+      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: revealed?1:(state.night||0), backdrop: effects?.backdrop, dusk: revealed ? 1 : state.sunset, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
+      effects?.paint(elapsed, { revealed, age, layered: !!layers });
+      if(!revealed && state.phase!==phase){phase=state.phase;$('flightPhase').textContent=phases[phase][0];$('flightTitle').textContent=phases[phase][1];}
+      $('flightProgress').style.width = `${revealed ? 100 : state.progress*100}%`;
+      frameId = requestAnimationFrame(frame);
+    }
+    frameId = requestAnimationFrame(frame);
+    return () => { if(stopped)return;stopped=true;cancelAnimationFrame(frameId);effects?.destroy();scene.destroy(); };
+  }
+
+  // One continuous canvas journey: orbiting dust -> spiral gate -> light-speed -> constellation.
+  function animateUniverse(hex, isRevealed, reveal) {
+    const canvas = $('warpCanvas'), ctx = canvas.getContext('2d');
+    if (!ctx || !window.CosmicSpace?.create) { reveal(); return () => {}; }
+    const universe = window.CosmicSpace.create(canvas, { autoStart: false });
+    const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    const color = alpha => `rgba(${rgb.join(',')},${alpha})`;
+    let width, height, frameId, lastPhase = -1, stopped = false, revealedAt = null;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const resize = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      width = innerWidth; height = innerHeight;
+      canvas.width = width * dpr; canvas.height = height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize(); window.addEventListener('resize', resize);
+    const particles = Array.from({ length: Math.min(600, Math.round(width * .5)) }, () => ({ a: Math.random() * Math.PI * 2, r: .08 + Math.random() * 1.1, z: Math.random(), size: .4 + Math.random() * 1.4 }));
+    const start = performance.now(); let lastSpaceFrame = start;
+    const phases = [['WARP DRIVE CHARGING', 'เตรียมระบบขับเคลื่อนวาร์ป'], ['LEAVING THE STARFIELD', 'เร่งความเร็วผ่านทะเลดวงดาว'], ['DESTINATION LOCKED', 'ถึงพิกัดความโชคดีแล้ว']];
+    function paint(now) {
+      if (stopped) return;
+      const elapsed = (now - start) / 1000, t = Math.min(elapsed / 6.6, 1);
+      let revealed = isRevealed();
+      if (t >= 1 && !revealed) { reveal(); revealed = true; }
+      if (revealed && revealedAt === null) revealedAt = now;
+      const cx = width / 2, cy = height * .42, radius = Math.min(width * .26, height * .25), speed = t < .35 ? 0 : Math.pow((t - .35) / .65, 2);
+      universe.paint((now - lastSpaceFrame) / 1000, { speed: revealed ? .25 : 1 + speed, warp: revealed ? 0 : speed });
+      lastSpaceFrame = now;
+      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 2.8);
+      glow.addColorStop(0, color(revealed ? .09 : .18 + speed * .18)); glow.addColorStop(.5, color(.045)); glow.addColorStop(1, color(0));
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, width, height);
+      particles.forEach((p, index) => {
+        if (revealed) {
+          const x = (Math.cos(p.a) * p.r * width + cx + width) % width;
+          const y = (Math.sin(p.a) * p.r * height + cy + height) % height;
+          ctx.beginPath(); ctx.arc(x, y, p.size * .8, 0, Math.PI * 2); ctx.fillStyle = color(.3 + .22 * Math.sin(elapsed + index)); ctx.fill(); return;
+        }
+        const orbitAngle = p.a + elapsed * (.12 + speed * .5) + (1 - p.z) * speed;
+        const z = (p.z - elapsed * (.035 + speed * .25) % 1 + 1) % 1;
+        const distance = radius * p.r / (.35 + z * 1.8);
+        const x = cx + Math.cos(orbitAngle) * distance, y = cy + Math.sin(orbitAngle) * distance * .8;
+        const streak = 1 + speed * 2.8 * (1 - z);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(cx + (x - cx) * streak, cy + (y - cy) * streak);
+        ctx.strokeStyle = color(.15 + (1 - z) * .65); ctx.lineWidth = p.size * (1 - z * .7); ctx.stroke();
+      });
+      if (revealed && !reduced) {
+        const celebration = (now - revealedAt) / 1000;
+        if (celebration < 6) {
+          const confettiColors = ['#d8bdff', '#f6bad6', '#a0dfdf', '#ffe2a2', '#c1ccff'];
+          ctx.globalAlpha = Math.min(1, Math.max(0, 6 - celebration));
+          particles.slice(0, 72).forEach((p, index) => {
+            const x = (width * index / 72 + Math.sin(p.a + celebration) * 55 + width) % width;
+            const y = -90 - p.r * 100 + celebration * (90 + p.z * 150);
+            ctx.save(); ctx.translate(x, y); ctx.rotate(p.a + celebration * (p.z - .5) * 3);
+            ctx.fillStyle = confettiColors[index % confettiColors.length]; ctx.fillRect(-2, -5, 4 + p.size, 7 + p.size * 2); ctx.restore();
+          });
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (!revealed) {
+        for (let ring = 0; ring < 3; ring++) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(elapsed * (ring % 2 ? -.22 : .17) + ring * 1.05);
+          ctx.scale(1, .55 + ring * .1); ctx.beginPath();
+          const r = radius * (.65 + ring * .22) * (1 + speed * 1.5);
+          ctx.ellipse(0, 0, r, r, 0, 0, Math.PI * 2); ctx.strokeStyle = color(.28 - ring * .05); ctx.lineWidth = 1; ctx.stroke();
+          for (let j = 0; j < 8; j++) {
+            const a = j * Math.PI / 4 + ring * .3;
+            ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 2 + speed * 2, 0, Math.PI * 2); ctx.fillStyle = color(.7); ctx.fill();
+          }
+          ctx.restore();
+        }
+        // Signature four-point wish star, expanding into the final reveal.
+        const starSize = (18 + Math.sin(elapsed * 2) * 3) * (1 + speed * 1.4);
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(elapsed * .08);
+        ctx.shadowColor = hex; ctx.shadowBlur = 30 + speed * 35;
+        ctx.beginPath(); ctx.moveTo(0, -starSize * 2); ctx.quadraticCurveTo(starSize * .12, -starSize * .12, starSize, 0); ctx.quadraticCurveTo(starSize * .12, starSize * .12, 0, starSize * 2); ctx.quadraticCurveTo(-starSize * .12, starSize * .12, -starSize, 0); ctx.quadraticCurveTo(-starSize * .12, -starSize * .12, 0, -starSize * 2);
+        ctx.fillStyle = '#e9fff9'; ctx.fill(); ctx.restore();
+        if (t > .91) { ctx.fillStyle = color(Math.min(.7, (t - .91) * 7)); ctx.fillRect(0, 0, width, height); }
+        const phase = Math.min(2, Math.floor(t * 3));
+        if (phase !== lastPhase) { lastPhase = phase; $('flightPhase').textContent = phases[phase][0]; $('flightTitle').textContent = phases[phase][1]; }
+        $('flightProgress').style.width = `${t * 100}%`;
+      }
+      if (!reduced) frameId = requestAnimationFrame(paint);
+    }
+    frameId = requestAnimationFrame(paint);
+    return () => { stopped = true; cancelAnimationFrame(frameId); universe.destroy(); window.removeEventListener('resize', resize); ctx.clearRect(0, 0, width, height); };
+  }
+
+  async function pinHash(pin, salt) {
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 150000, hash: 'SHA-256' }, material, 256);
+    return Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
+  }
+  function renderSheetStatus() {
+    const connection = state.sheetConnection, off = busy || showing || locked || sheetSending;
+    $('sheetSettingsButton').disabled = off;
+    $('sheetDisconnectButton').hidden = !connection;
+    $('sheetDisconnectButton').disabled = off;
+    const waiting = connection ? Sheets.pending(state, connection.endpoint).length : state.draws.length;
+    $('sheetSendButton').disabled = off || !connection || !sheetToken || !waiting;
+    $('sheetSendButton').textContent = sheetSending ? 'กำลังส่งผล…' : `ส่งผลที่ค้าง${waiting ? ` (${fmt(waiting)})` : ''}`;
+    $('sheetSyncStatus').classList.toggle('sheet-error', !!sheetError);
+    $('sheetSyncStatus').textContent = sheetError || (sheetSending ? 'กำลังส่งผลและรอคำยืนยันจาก Google Sheets…' : !connection ? 'ยังไม่เชื่อมต่อ · ผลสุ่มบันทึกในเครื่องได้ตามปกติ' : !sheetToken ? `มีผลรอส่ง ${fmt(waiting)} ครั้ง · กดตั้งค่าการเชื่อมต่อเพื่อใส่คีย์สำหรับการเปิดเว็บครั้งนี้` : `เชื่อมต่อพร้อมส่ง · ยืนยันเข้าชีตแล้ว ${fmt(state.draws.length - waiting)} ครั้ง · รอส่ง ${fmt(waiting)} ครั้ง · ${connection.auto ? 'ส่งอัตโนมัติหลังสุ่มจริง' : 'ส่งเมื่อกดปุ่ม'}`);
+  }
+  async function configureSheets() {
+    if (busy || showing || locked || sheetSending) return;
+    const saved = await formDialog({ title: 'เชื่อมต่อ Apps Script', description: 'ใส่ URL Web app และ API_TOKEN จาก Script Properties\nคีย์อยู่ในหน่วยความจำเท่านั้น ต้องใส่ใหม่เมื่อเปิดเว็บใหม่ การบันทึกค่านี้ยังไม่ส่งรายชื่อ', confirm: 'บันทึกการเชื่อมต่อ', fields: [
+      { key: 'endpoint', label: 'URL Web app ที่ลงท้าย /exec', type: 'url', value: state.sheetConnection?.endpoint || '' },
+      { key: 'token', label: 'คีย์เชื่อมต่อ (API_TOKEN)', type: 'password', numeric: false, value: sheetToken, maxLength: 256 },
+      { key: 'auto', label: 'ส่งผลอัตโนมัติหลังสุ่มจริง (ผลที่ค้างเดิมให้กดส่ง)', type: 'checkbox', value: state.sheetConnection?.auto ?? true, required: false }
+    ], submit: async values => {
+      const target = Sheets.endpoint(values.endpoint.trim()), token = values.token.trim();
+      if (token.length < 32 || token.length > 256) throw new Error('API_TOKEN ต้องมี 32–256 ตัวอักษร');
+      await mutate(s => ({ ...s, sheetConnection: { endpoint: target, auto: values.auto } }));
+      sheetToken = token; sheetError = ''; render(); return true;
+    } });
+    if (saved) toast('บันทึกการเชื่อมต่อแล้ว · ใช้ปุ่มส่งผลที่ค้างสำหรับผลที่มีอยู่');
+  }
+  async function syncSheets() {
+    if (!state?.sheetConnection || !sheetToken || locked || busy || sheetSending) return;
+    const connection = clone(state.sheetConnection), token = sheetToken;
+    const queue = Sheets.pending(state, connection.endpoint).map(draw => ({ draw: clone(draw), sessionId: draw.sessionId || state.sessionId }));
+    if (!queue.length) return;
+    sheetSending = true; sheetError = ''; render();
+    let completed = 0;
+    try {
+      for (const item of queue) {
+        const receipt = await Sheets.sendDraw({ target: connection.endpoint, token, sessionId: item.sessionId, draw: item.draw });
+        await mutate(s => {
+          const found = s.draws.find(d => d.id === item.draw.id);
+          if (!found || (found.sessionId || s.sessionId) !== item.sessionId) throw new Error('กิจกรรมเปลี่ยนระหว่างส่ง กรุณาตรวจผลล่าสุดก่อนส่งซ้ำ');
+          found.sheetSync = receipt; return s;
+        }, false, true);
+        completed++;
+      }
+      toast(`Google Sheets ยืนยันผลแล้ว ${fmt(completed)} ครั้ง`);
+    } catch (error) {
+      sheetError = `${error.name === 'TimeoutError' ? 'รอคำยืนยันนานเกินไป' : error.message} · ผลในเครื่องยังอยู่ กดส่งผลที่ค้างเพื่อลองใหม่`;
+      toast(sheetError, true);
+    } finally {
+      sheetSending = false; render();
+      if (pendingSync) { pendingSync = false; await syncState().catch(error => toast(error.message, true)); }
+    }
+  }
+  async function handleLock() {
+    if (busy || showing) return;
+    if (state.pin && !locked) { locked = true; render(); toast('ล็อกแล้ว · Preview และดูผลได้ตามเดิม'); return; }
+    if (state.pin) {
+      await formDialog({ title: 'ปลดล็อกการควบคุม', description: 'ใส่ PIN เพื่อจัดการรายชื่อ รางวัล และเริ่มสุ่มจริง', confirm: 'ปลดล็อก', fields: [{ key: 'pin', label: 'PIN 4–12 หลัก', type: 'password', maxLength: 12 }], submit: async values => {
+        if (await pinHash(values.pin, state.pin.salt) !== state.pin.hash) throw new Error('PIN ไม่ถูกต้อง');
+        locked = false; render(); toast('ปลดล็อกการควบคุมแล้ว');
+      } });
     } else {
-        // Audience: ซ่อน Setup, รอฟัง Firebase อย่างเดียว
-        document.getElementById('setupContainer').style.display = 'none'; 
-        document.getElementById('mainScreen').style.display = 'block'; // โชว์หน้าจอรอเลย
-        document.getElementById('poolCount').innerText = "Ready for the show...";
-        
-        // 1. ฟัง Game State (เพื่อเล่น Animation)
-        db.ref('gameState').on('value', (snapshot) => {
-            const data = snapshot.val();
-            if (data) handleSync(data);
-        });
-
-        // 2. ฟัง History (เพื่อให้เปิดดู Hall of Fame ได้) *** สำคัญมาก ***
-        db.ref('history').on('value', (snapshot) => {
-            const data = snapshot.val();
-            if (data) {
-                winnersHistory = data; 
-                console.log("History updated from Firebase");
-            }
-        });
+      await formDialog({ title: 'ตั้ง PIN ควบคุม', description: 'ใช้กันเผลอกดบนเครื่องนี้ เมื่อเปิดหน้าใหม่จะต้องปลดล็อกก่อนจัดการกิจกรรม\nPIN นี้ไม่ใช่ระบบล็อกอินสำหรับเว็บสาธารณะ กรุณาจด PIN ไว้', confirm: 'ตั้ง PIN และล็อก', fields: [{ key: 'pin', label: 'PIN 4–12 หลัก', type: 'password', maxLength: 12 }, { key: 'again', label: 'ยืนยัน PIN อีกครั้ง', type: 'password', maxLength: 12 }], submit: async values => {
+        if (!/^\d{4,12}$/.test(values.pin)) throw new Error('PIN ต้องเป็นตัวเลข 4–12 หลัก');
+        if (values.pin !== values.again) throw new Error('PIN ทั้งสองช่องไม่ตรงกัน');
+        const salt = crypto.randomUUID(), hash = await pinHash(values.pin, salt);
+        await mutate(s => ({ ...s, pin: { salt, hash } })); locked = true; render(); toast('ตั้ง PIN และล็อกการควบคุมแล้ว');
+      } });
     }
-};
-
-// ฟังก์ชันรับค่าจาก Firebase แล้วแสดงผล (Audience)
-function handleSync(data) {
-    if (isAdmin) return; // Admin ไม่ต้องฟังตัวเอง
-
-    // --- เพิ่มส่วนนี้: เช็คสถานะ SETUP (ช่วง Admin กรอก CSV) ---
-    if (data.status === 'SETUP') {
-        // ซ่อนหน้าจอ Setup (ช่องกรอก) และซ่อนหน้าจอผลรางวัล
-        document.getElementById('setupContainer').style.display = 'none';
-        document.getElementById('resultScreen').style.display = 'none';
-        
-        // บังคับโชว์หน้าจอหลัก แต่เปลี่ยนข้อความ
-        document.getElementById('mainScreen').style.display = 'block';
-        
-        document.getElementById('bannerDisplay').innerHTML = `
-            <div style="
-                margin-top: 20vh;
-                padding: 40px;
-                background: rgba(255, 255, 255, 0.05);
-                backdrop-filter: blur(10px);
-                border-radius: 20px;
-                border: 1px solid rgba(255,255,255,0.1);
-                display: inline-block;
-                animation: pulse 2s infinite;
-            ">
-                <h1 style="font-size: 3em; color: #ddd; margin: 0 0 20px 0;">⏳</h1>
-                <h2 style="color: #fff; margin: 0;">รอดำเนินการ...</h2>
-                <p style="color: #888; margin-top: 10px;">กรุณารอเจ้าหน้าที่ตั้งค่าระบบสักครู่</p>
-            </div>
-        `;
-            if (data.headers) {
-                headers = data.headers;
-            }
-        
-        document.getElementById('poolCount').style.display = 'none'; // ซ่อนจำนวนคน
-        return; 
-    }
-    // --- จบส่วนเพิ่ม ---
-
-    // คืนค่าการแสดงผลปกติ (ถ้าไม่ใช่สถานะ SETUP)
-    document.getElementById('poolCount').style.display = 'block';
-
-    // อัปเดต Tier หน้าจอ
-    if (data.tierIndex !== undefined) {
-        currentTier = data.tierIndex;
-        // เรียก updateUI เพื่อวาดหน้าจอเกมปกติกลับมา
-        updateUI(false); 
-    }
-
-    // สั่งงาน Animation ตาม State
-    if (data.status === 'WARPING') {
-        playWarpAnimation(data.winners);
-    } else if (data.status === 'REVEAL') {
-        if(document.getElementById('resultScreen').style.display === 'none'){
-            showResults(data.winners || [], prizes[currentTier]);
-        }
-    } else if (data.status === 'IDLE') {
-        closeResult();
-    } else if (data.status === 'RESET') {
-        // กรณี Reset แบบ Reload พร้อมกัน (เผื่อไว้)
-        location.reload();
-    }
-}
-
-
-/* =========================================
-   2. ADMIN ACTIONS (Load Data & Control)
-   ========================================= */
-
-function loadData() {
-    const url = document.getElementById('sheetUrl').value.trim();
-    if(!url) return alert("กรุณาใส่ลิงก์ CSV");
-
-    const btn = document.querySelector('#setupContainer button');
-    const originalText = btn.innerText;
-    
-    // เปลี่ยนปุ่มเป็นสถานะโหลด
-    btn.innerText = "กำลังโหลด..."; 
-    btn.disabled = true;
-
-    fetch(url)
-        .then(response => {
-            if (!response.ok) throw new Error("เข้าถึงไฟล์ไม่ได้ (เช็คลิงก์/สิทธิ์การเข้าถึง)");
-            return response.text();
-        })
-        .then(csv => {
-            const lines = csv.split(/\r?\n/).filter(line => line.trim() !== "");
-            if (lines.length < 2) throw new Error("ไฟล์ CSV ว่างเปล่าหรือรูปแบบผิด");
-
-            headers = lines[0].split(',').map(h => h.trim());
-            participants = lines.slice(1).map(line => {
-                const data = line.split(',');
-                // เช็คว่าข้อมูลมาครบไหม ถ้าไม่ครบให้ข้าม
-                if (data.length < 1) return null;
-                
-                let obj = {};
-                headers.forEach((h, i) => obj[h] = data[i] ? data[i].trim() : "-");
-                // ถ้าไม่มี ID ให้ใช้ลำดับเป็น ID แทน
-                obj._id = data[0] ? data[0].trim() : `ID-${Math.random().toString(36).substr(2, 5)}`;
-                return obj;
-            }).filter(item => item !== null); // กรองแถวเสียทิ้ง
-            
-            prizes.forEach(p => winnersHistory[p.name] = []);
-            db.ref('history').remove();
-            
-            // เตรียมหน้าจอ Admin
-            document.getElementById('setupContainer').style.display = 'none';
-            document.getElementById('mainScreen').style.display = 'block';
-            
-            // Reset State ใน Firebase เริ่มต้น
-            db.ref('gameState').set({
-                status: 'IDLE',
-                tierIndex: 0,
-                winners: [],
-                timestamp: Date.now()
-            });
-
-            updateUI(true);
-            alert(`โหลดข้อมูลสำเร็จ! ผู้เข้าร่วม: ${participants.length} คน`);
-        })
-        .catch(err => { 
-            console.error("Load Data Error:", err); 
-            alert("❌ เกิดข้อผิดพลาด:\n" + err.message + "\n\n(ลองเช็คลิงก์ CSV หรือกด F12 ดู Console)"); 
-            
-            // คืนค่าปุ่มให้กดใหม่ได้ ไม่ค้าง
-            btn.innerText = "โหลดรายชื่อ"; 
-            btn.disabled = false; 
-        });
-}
-
-function updateUI(showCount = false) {
-    // เช็คว่าจบเกมหรือยัง
-    if (currentTier >= prizes.length) {
-        
-        let endHtml = `
-            <h1 class="gold-text">🎉 จบกิจกรรม! 🎉</h1>
-            <p style="color:#ddd; margin-bottom: 20px;">ขอบคุณผู้ร่วมสนุกทุกคน</p>
-        `;
-
-        // --- จุดที่แก้ไข: เช็คว่าเป็น Admin หรือไม่ ---
-        if (isAdmin) {
-            // ถ้าเป็น Admin: โชว์ปุ่ม Reset
-            endHtml += `
-                <button onclick="resetGame()" style="
-                    padding: 15px 40px;
-                    font-size: 22px;
-                    background: linear-gradient(45deg, #ff4757, #ff6b81);
-                    color: white;
-                    border: none;
-                    border-radius: 50px;
-                    cursor: pointer;
-                    box-shadow: 0 0 20px rgba(255, 71, 87, 0.6);
-                    font-weight: bold;
-                    transition: transform 0.2s;
-                " onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                    🔄 เริ่มกิจกรรมใหม่
-                </button>
-            `;
-        } else {
-            // ถ้าเป็นคนดู: โชว์ข้อความรอ
-            endHtml += `
-                <div style="
-                    margin-top: 20px; 
-                    color: #888; 
-                    font-size: 18px; 
-                    background: rgba(255,255,255,0.05); 
-                    padding: 10px 20px; 
-                    border-radius: 20px;
-                    display: inline-block;
-                ">
-                    ⏳ กรุณารอเจ้าหน้าที่ดำเนินการ...
-                </div>
-            `;
-        }
-
-        document.getElementById('bannerDisplay').innerHTML = endHtml;
-        
-        // ซ่อนปุ่ม Start Wish อันเดิม
-        document.getElementById('adminControls').style.display = 'none';
-        return;
-    }
-
-    // ถ้ายังไม่จบ แสดงผลปกติ
-    const tier = prizes[currentTier];
-    document.getElementById('bannerDisplay').innerHTML = `
-        <h1 style="color:${tier.color}; font-size: clamp(30px, 6vw, 60px); margin:0; text-shadow: 0 0 20px currentColor;">${tier.name}</h1>
-        <p style="font-size: 20px; color:#ddd;">จำนวนรางวัล: ${tier.count}</p>
-    `;
-    
-    // โชว์ปุ่ม Start Wish ตามปกติ
-    if (isAdmin) {
-        document.getElementById('adminControls').style.display = 'block';
-    }
-
-    if(showCount) {
-        document.getElementById('poolCount').innerText = `คงเหลือผู้ลุ้นรางวัล: ${participants.length} คน`;
-    }
-    starColor = tier.color;
-}
-
-// --- ส่วนหัวไฟล์ประกาศตัวแปรเพิ่ม ---
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby_BJhSpOljb4B0rgocuzrV-ehaiL9Tq5yCWkJcAFiL85cGYUTGb5RF7jvczH99B7Ie0g/exec";
-
-// Admin กดปุ่ม Start
-function triggerWish() {
-    if(!isAdmin) return;
-    if(participants.length === 0) return alert("รายชื่อหมดแล้ว!");
-
-    // 1. ส่ง Headers ขึ้น Cloud (เพื่อให้คนดูรู้จักโครงสร้าง CSV)
-    if(headers && headers.length > 0) {
-        db.ref('config/headers').set(headers);
-    }
-
-    const tier = prizes[currentTier];
-    const drawCount = Math.min(tier.count, participants.length);
-    
-    // 2. สุ่มผู้โชคดี
-    for (let i = participants.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [participants[i], participants[j]] = [participants[j], participants[i]];
-    }
-    const rawWinners = participants.slice(0, drawCount);
-    participants = participants.slice(drawCount);
-
-    // 3. จัด Format ข้อมูล (ใช้ Helper ช่วย หรือทำเองก็ได้)
-    const displayWinners = rawWinners.map(w => {
-        // ใช้ getDisplayData ช่วยจัดระเบียบเบื้องต้น แล้วเติม _raw กลับเข้าไป
-        const d = getDisplayData(w); 
-        return {
-            _raw: w, // เก็บข้อมูลดิบ
-            displayId: d.id,
-            displayName: d.name,
-            displayDetails: d.details
-        };
+  }
+  function download(content, type, filename) {
+    const url = URL.createObjectURL(new Blob([content], { type })), a = node('a'); a.href = url; a.download = filename;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  $('loadButton').addEventListener('click', loadSheet);
+  $('sheetUrl').addEventListener('keydown', event => { if (event.key === 'Enter') loadSheet(); });
+  $('csvFile').addEventListener('change', async event => {
+    const file = event.target.files[0]; event.target.value = ''; if (!file || locked || busy) return;
+    try { if (file.size > 10 * 1024 * 1024) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB'); await importCSV(await file.text(), `ไฟล์: ${file.name}`); } catch (error) { toast(error.message, true); }
+  });
+  $('restoreFile').addEventListener('change', async event => {
+    const file = event.target.files[0]; event.target.value = ''; if (!file || locked || busy) return;
+    try {
+      if (file.size > 25 * 1024 * 1024) throw new Error('ไฟล์สำรองต้องไม่เกิน 25 MB');
+      const restored = C.validateBackup(JSON.parse(await file.text()));
+      await formDialog({ title: 'กู้คืนกิจกรรม?', description: `ผู้เข้าร่วม ${fmt(restored.total)} คน · สุ่มแล้ว ${fmt(restored.draws.length)} ครั้ง\nข้อมูลกิจกรรมปัจจุบันจะถูกแทนที่ โดยคง PIN ของเครื่องนี้ไว้`, confirm: 'กู้คืนกิจกรรม', submit: async () => {
+        await mutate(s => ({ ...restored, draws: restored.draws.map(d => ({ ...d, sessionId: d.sessionId || restored.sessionId })), sheetConnection: s.sheetConnection || null, revision: s.revision, sessionId: crypto.randomUUID(), pin: s.pin, source: typeof restored.source === 'string' ? restored.source : '', importedAt: restored.importedAt || new Date().toISOString(), selectedPrizeId: restored.prizes.some(p => p.id === restored.selectedPrizeId) ? restored.selectedPrizeId : restored.prizes[0].id }));
+        $('sheetUrl').value = state.source.startsWith('https://') ? state.source : ''; toast('กู้คืนกิจกรรมแล้ว');
+      } });
+    } catch (error) { toast(error instanceof SyntaxError ? 'ไฟล์นี้ไม่ใช่ไฟล์สำรอง JSON ที่ถูกต้อง' : error.message, true); }
+  });
+  $('addPrizeButton').addEventListener('click', () => editPrize());
+  $('prizeSelect').addEventListener('change', event => selectPrize(event.target.value));
+  $('drawButton').addEventListener('click', () => startDraw().catch(error => toast(error.message, true)));
+  $('previewButton').addEventListener('click', () => { if (!busy && !showing && selectedPrize()) showFlight(demoDraw(selectedPrize()), true); });
+  $('lastResultButton').addEventListener('click', () => { if (!busy && !showing && state.draws.length) showFlight(state.draws.at(-1), false, true); });
+  $('lockButton').addEventListener('click', () => handleLock().catch(error => toast(error.message, true)));
+  $('sheetSettingsButton').addEventListener('click', () => configureSheets().catch(error => toast(error.message, true)));
+  $('sheetSendButton').addEventListener('click', () => syncSheets());
+  $('sheetDisconnectButton').addEventListener('click', async () => {
+    if (locked || busy || showing || sheetSending) return;
+    try { await mutate(s => ({ ...s, sheetConnection: null })); sheetToken = ''; sheetError = ''; render(); toast('ปิดการส่งผลเข้าชีตแล้ว'); }
+    catch (error) { toast(error.message, true); }
+  });
+  $('exportButton').addEventListener('click', () => { if (!locked && !busy && state.draws.length) download(C.exportCSV(state), 'text/csv;charset=utf-8', 'cosmic-wish-results.csv'); });
+  $('backupButton').addEventListener('click', () => { if (!locked && !busy) { const backup = { ...state, pin: null }; download(JSON.stringify(backup, null, 2), 'application/json', 'cosmic-wish-backup.json'); } });
+  $('resetButton').addEventListener('click', async () => {
+    if (locked || busy) return;
+    await formDialog({ title: 'เริ่มกิจกรรมใหม่?', description: 'รายชื่อและผู้ชนะของกิจกรรมปัจจุบันจะถูกล้าง คงรายการรางวัลและ PIN ไว้\nแนะนำให้ส่งออกผลและสำรองกิจกรรมก่อนยืนยัน', confirm: 'ล้างและเริ่มกิจกรรมใหม่', submit: async () => {
+      await mutate(s => ({ ...s, sessionId: crypto.randomUUID(), total: 0, participants: [], draws: [], source: '', importedAt: null, selectedPrizeId: s.prizes[0].id })); $('sheetUrl').value = ''; toast('พร้อมสำหรับกิจกรรมใหม่แล้ว');
+    } });
+  });
+  $('fullscreenButton').addEventListener('click', async () => {
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
+    catch { toast('เบราว์เซอร์นี้ไม่รองรับเต็มหน้าจอ ลองกด F11 บนคีย์บอร์ด', true); }
+  });
+  document.addEventListener('fullscreenchange', () => { $('fullscreenButton').textContent = document.fullscreenElement ? '⛶ ออกจากเต็มหน้าจอ' : '⛶ เต็มหน้าจอ'; });
+  $('spaceViewButton').addEventListener('click', () => setScenicView(true));
+  $('exitSpaceViewButton').addEventListener('click', () => setScenicView(false));
+  for (const id of ['motionButton', 'scenicPauseButton']) $(id).addEventListener('click', () => { voyagePaused = !voyagePaused; persistAppearance(); refreshVoyage(); });
+  $('sceneSpeedButton').addEventListener('click', () => {
+    fastCruise = !fastCruise; appearance.speed = fastCruise ? 1.5 : 1; ambientScene?.setSpeed(appearance.speed); persistAppearance();
+    $('sceneSpeed').value = String(appearance.speed); $('speedReadout').textContent = fastCruise ? 'คึกคัก' : 'ปกติ';
+    $('sceneSpeedButton').textContent = fastCruise ? 'กลับสู่ความเร็วปกติ' : 'เพิ่มความเร็วฉาก';
+    $('sceneSpeedButton').setAttribute('aria-pressed', String(fastCruise));
+  });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && scenicView) setScenicView(false); });
+  document.addEventListener('visibilitychange', refreshVoyage);
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', refreshVoyage);
+  $('settingsButton').addEventListener('click', () => { if (!$('settingsDialog').open) $('settingsDialog').showModal(); });
+  $('closeSettingsButton').addEventListener('click', () => $('settingsDialog').close());
+  $('settingsDialog').addEventListener('close', () => $('settingsButton').focus({ preventScroll: true }));
+  for (const id of ['themeForest', 'themeSpace']) $(id).addEventListener('change', event => { if (event.target.checked) applyAppearance({ ...appearance, theme: event.target.value }); });
+  $('motionEnabled').addEventListener('change', event => { voyagePaused = !event.target.checked; persistAppearance(); refreshVoyage(); });
+  $('sceneSpeed').addEventListener('input', event => { appearance.speed = Number(event.target.value); ambientScene?.setSpeed(appearance.speed); fastCruise = appearance.speed>1.25; $('speedReadout').textContent=appearance.speed<1?'นุ่มนวล':appearance.speed>1?'คึกคัก':'ปกติ'; $('sceneSpeedButton').textContent=fastCruise?'กลับสู่ความเร็วปกติ':'เพิ่มความเร็วฉาก';$('sceneSpeedButton').setAttribute('aria-pressed',String(fastCruise));persistAppearance(); });
+  $('openManageButton').addEventListener('click', () => openManagement('participants'));
+  $('openHistoryButton').addEventListener('click', () => openManagement('history', $('openHistoryButton')));
+  $('closeManagementButton').addEventListener('click', () => $('managementDialog').close());
+  $('managementDialog').addEventListener('close', () => managementOpener?.focus({ preventScroll: true }));
+  document.querySelectorAll('.manage-tab').forEach(button => {
+    button.addEventListener('click', () => setManagementTab(button.dataset.tab));
+    button.addEventListener('keydown', event => {
+      const tabs = [...document.querySelectorAll('.manage-tab')], index = tabs.indexOf(button);
+      const next = event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:null;
+      if(next!==null){event.preventDefault();setManagementTab(tabs[next].dataset.tab,true);}
     });
-
-    // 4. บันทึกประวัติ (ใช้ตัวที่จัด Format แล้ว)
-    if(!winnersHistory[tier.name]) winnersHistory[tier.name] = [];
-    winnersHistory[tier.name].push(...displayWinners); 
-    db.ref('history/' + tier.name).set(winnersHistory[tier.name]);
-    
-    updateUI(true);
-
-    // 5. ส่ง Google Sheet (ถ้ามี)
-    if (typeof GOOGLE_SCRIPT_URL !== 'undefined' && GOOGLE_SCRIPT_URL) {
-        const sheetData = displayWinners.map(d => ({
-            id: d.displayId,
-            name: d.displayName,
-            dept: d.displayDetails[0] || "-" 
-        }));
-        fetch(GOOGLE_SCRIPT_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ rank: tier.name, winners: sheetData })
-        }).catch(err => console.error(err));
-    }
-
-    // 6. ส่งสัญญาณ Animation
-    db.ref('gameState').set({
-        status: 'WARPING',
-        tierIndex: currentTier,
-        winners: displayWinners, // ส่งตัวสวยๆ ไป
-        timestamp: Date.now()
-    });
-
-    playWarpAnimation(displayWinners);
-}
-
-// ฟังก์ชัน Animation (ใช้ร่วมกันทั้ง Admin และ Audience)
-function playWarpAnimation(winners) {
-    const tier = prizes[currentTier];
-    const meteor = document.getElementById('meteor');
-    const flash = document.getElementById('flashOverlay');
-    
-    isWarping = true;
-    document.querySelector('.container').style.opacity = 0;
-    document.querySelector('.btn-history-toggle').style.display = 'none';
-
-    meteor.style.color = tier.color; 
-    flash.style.background = tier.color;
-
-    // เริ่มอนิเมชั่น
-    setTimeout(() => { meteor.classList.add('meteor-falling'); }, 500);
-
-    setTimeout(() => {
-        flash.style.opacity = 1;
-        setTimeout(() => {
-            // จังหวะแสงขาวเต็มจอ -> แสดงผล
-            showResults(winners, tier);
-            
-            // ถ้าเป็น Admin ให้ส่งสัญญาณ REVEAL เพื่อให้คนดูที่เน็ตช้า มั่นใจว่าเปิดการ์ดแน่นอน
-            if(isAdmin) {
-                db.ref('gameState').update({ status: 'REVEAL' });
-            }
-
-            flash.style.opacity = 0; 
-            isWarping = false;
-            meteor.classList.remove('meteor-falling'); 
-            flash.style.background = "white";
-        }, 300);
-    }, 1800);
-}
-
-// --- 1.3 ฟังก์ชัน showResults (วางทับอันเดิม) ---
-function showResults(winners, tier) {
-    const grid = document.getElementById('resultGrid');
-    document.getElementById('resultTitle').innerText = tier.name;
-    document.getElementById('resultTitle').style.color = tier.color;
-    grid.innerHTML = "";
-
-    winners.forEach((w, index) => {
-        // ⭐ เรียกใช้ Helper แปลงข้อมูล
-        const data = getDisplayData(w); 
-
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.style.borderColor = tier.color;
-        card.style.animationDelay = `${index * 0.05}s`;
-
-        let subInfoHTML = "";
-        data.details.forEach(info => {
-             subInfoHTML += `<div class="info-sub">${info}</div>`;
-        });
-
-        card.innerHTML = `
-            <div class="card-header" style="background:${tier.color};">
-                ${data.id}
-            </div>
-            <div class="card-body">
-                <div class="info-main" style="color:${tier.color}">
-                    ${data.name}
-                </div>
-                ${subInfoHTML}
-            </div>
-        `;
-        grid.appendChild(card);
-    });
-    document.getElementById('resultScreen').style.display = 'flex';
-}
-// Admin กดปิดหน้าต่างผลรางวัล
-function closeResult() {
-    document.getElementById('resultScreen').style.display = 'none';
-    document.querySelector('.container').style.opacity = 1;
-    document.querySelector('.btn-history-toggle').style.display = 'block';
-    
-    if(isAdmin) {
-        db.ref('gameState').update({ status: 'IDLE' });
-    }
-}
-
-// Admin กดถัดไป
-function nextRound() { 
-    closeResult(); 
-    currentTier++; 
-    
-    if(isAdmin) {
-        db.ref('gameState').update({ 
-            status: 'IDLE',
-            tierIndex: currentTier 
-        });
-        updateUI(true);
-    }
-}
-
-/* =========================================
-   3. HISTORY & EXTRAS
-   ========================================= */
-
-function toggleHistory() {
-    const modal = document.getElementById('historyModal');
-    const list = document.getElementById('historyList');
-
-    if (modal.style.display === 'flex') {
-        modal.style.display = 'none';
-    } else {
-        const activePrizes = prizes.filter(p => winnersHistory[p.name] && winnersHistory[p.name].length > 0);
-
-        if (activePrizes.length === 0) {
-             list.innerHTML = `<p style="text-align:center; color:#888; margin-top:50px;">ยังไม่มีผู้โชคดี</p>`;
-        } else {
-            let tabsHtml = `<div class="history-tabs" id="tabsContainer">`;
-            let contentHtml = `<div class="history-content-wrapper">`;
-
-            activePrizes.forEach((prize, index) => {
-                const isActive = index === 0 ? 'active' : '';
-                const winners = winnersHistory[prize.name];
-                
-                tabsHtml += `
-                    <button class="tab-btn ${isActive}" onclick="switchTab(event, 'tab-${index}')">
-                        ${prize.name} <span style="opacity:0.7">(${winners.length})</span>
-                    </button>
-                `;
-
-                contentHtml += `<div id="tab-${index}" class="tab-content ${isActive}">`;
-                winners.forEach(w => {
-                    // ⭐ ใช้ Helper ตรงนี้ด้วย
-                    const data = getDisplayData(w);
-                    const subText = data.details.length > 0 ? data.details[0] : "-";
-
-                    contentHtml += `
-                        <div class="history-item">
-                            <div style="font-weight:bold;">${data.name}</div>
-                            <div style="font-size:0.8em; opacity:0.7;">${subText}</div>
-                        </div>`;
-                });
-                contentHtml += `</div>`;
-            });
-
-            tabsHtml += `</div>`;
-            contentHtml += `</div>`;
-            list.innerHTML = tabsHtml + contentHtml;
-             
-             // Drag Scroll Logic (คงเดิม)
-             const slider = document.getElementById('tabsContainer');
-             let isDown = false, startX, scrollLeft;
-             slider.addEventListener('mousedown', (e) => { isDown = true; slider.classList.add('dragging'); startX = e.pageX - slider.offsetLeft; scrollLeft = slider.scrollLeft; });
-             slider.addEventListener('mouseleave', () => { isDown = false; slider.classList.remove('dragging'); });
-             slider.addEventListener('mouseup', () => { isDown = false; slider.classList.remove('dragging'); });
-             slider.addEventListener('mousemove', (e) => { if (!isDown) return; e.preventDefault(); const x = e.pageX - slider.offsetLeft; const walk = (x - startX) * 2; slider.scrollLeft = scrollLeft - walk; });
-        }
-        modal.style.display = 'flex';
-    }
-}
-window.switchTab = function(event, tabId) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    event.currentTarget.classList.add('active');
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
-}
-
-/* =========================================
-   4. SPACE BACKGROUND (Star + Saturn)
-   ========================================= */
-const canvas = document.getElementById('starCanvas');
-const ctx = canvas.getContext('2d');
-let w, h;
-let stars = [];
-let planets = [];
-
-function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
-window.addEventListener('resize', resize); resize();
-
-class Star {
-    constructor() { this.reset(); }
-    reset() {
-        this.x = (Math.random() - 0.5) * w * 2;
-        this.y = (Math.random() - 0.5) * h * 2;
-        this.z = Math.random() * w; this.pz = this.z;
-    }
-    update() {
-        this.z -= isWarping ? 80 : 2;
-        if (this.z < 1) { this.reset(); this.z = w; this.pz = this.z; }
-    }
-    draw() {
-        let sx = (this.x / this.z) * w + w / 2;
-        let sy = (this.y / this.z) * h + h / 2;
-        let px = (this.x / this.pz) * w + w / 2;
-        let py = (this.y / this.pz) * h + h / 2;
-        this.pz = this.z;
-        let r = (1 - this.z / w) * 3;
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy);
-        ctx.strokeStyle = isWarping ? starColor : "rgba(255,255,255,0.4)";
-        ctx.lineWidth = isWarping ? r : r / 2;
-        ctx.lineCap = "round"; ctx.stroke();
-    }
-}
-
-class Planet {
-    constructor() { this.reset(); }
-    reset() {
-        this.x = (Math.random() - 0.5) * w * 4;
-        this.y = (Math.random() - 0.5) * h * 4;
-        this.z = Math.random() * w * 3 + w;
-        this.size = Math.random() * 30 + 10;
-        const colors = ["#4a6b8a", "#d4a76a", "#8a4a4a", "#555555", "#bfa3cc"];
-        this.color = colors[Math.floor(Math.random() * colors.length)];
-        this.hasRing = Math.random() > 0.6;
-        this.ringAngle = Math.random() * Math.PI;
-    }
-    update() {
-        let speed = isWarping ? 120 : 0.5;
-        this.z -= speed;
-        if (this.z < 1) { this.reset(); this.z = w * 4; }
-    }
-    draw() {
-        let sx = (this.x / this.z) * w + w / 2;
-        let sy = (this.y / this.z) * h + h / 2;
-        let projectedSize = (1 - this.z / (w * 4)) * this.size;
-        if (projectedSize < 0) projectedSize = 0;
-        if (this.hasRing) {
-            ctx.save(); ctx.translate(sx, sy); ctx.rotate(this.ringAngle);
-            ctx.beginPath(); ctx.ellipse(0, 0, projectedSize * 2.2, projectedSize * 0.6, 0, 0, Math.PI * 2);
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.4)"; ctx.lineWidth = projectedSize * 0.4; ctx.stroke(); ctx.restore();
-        }
-        ctx.beginPath(); ctx.arc(sx, sy, projectedSize, 0, Math.PI * 2);
-        ctx.fillStyle = this.color; ctx.shadowBlur = 20; ctx.shadowColor = this.color; ctx.fill(); ctx.shadowBlur = 0;
-    }
-}
-
-for(let i=0; i<1000; i++) stars.push(new Star());
-for(let i=0; i<8; i++) planets.push(new Planet());
-
-function animate() {
-    ctx.fillStyle = isWarping ? "rgba(0,0,0,0.3)" : "#0c0c10";
-    ctx.fillRect(0, 0, w, h);
-    stars.forEach(s => { s.update(); s.draw(); });
-    planets.forEach(p => { p.update(); p.draw(); });
-    requestAnimationFrame(animate);
-}
-animate();
-
-// ฟังก์ชันเริ่มเกมใหม่ (ล้างค่าทั้งหมด)
-// ฟังก์ชัน Re-system (Admin กด)
-function resetGame() {
-    if(!confirm("⚠️ WARNING: ต้องการล้างระบบทั้งหมด?\n(ประวัติจะหายไป และกลับสู่หน้าใส่ CSV)")) return;
-
-    // 1. ล้าง History ใน Firebase
-    db.ref('history').remove();
-
-    // 2. ส่งสัญญาณ SETUP ไปบอกคนดู (เพื่อให้คนดูขึ้นหน้ารอ)
-    db.ref('gameState').set({
-        status: 'SETUP',
-        timestamp: Date.now()
-    });
-
-    // 3. Admin รีโหลดหน้าจอตัวเอง (ล้าง Cache/ตัวแปร กลับไปหน้าใส่ CSV)
-    // การ reload จะทำให้ js เริ่มทำงานใหม่ตั้งแต่บรรทัดแรก
-    window.location.reload();
-}
-
-db.ref('config/headers').on('value', (snapshot) => {
-    if (snapshot.exists()) {
-        const serverHeaders = snapshot.val();
-        // ถ้าฝั่งเราไม่มี headers (เช่น เป็นคนดู) ให้โหลดจาก Server
-        if (!headers || headers.length === 0) {
-            headers = serverHeaders;
-            console.log("✅ Sync Headers สำเร็จ:", headers);
-            // ถ้าเปิดหน้าประวัติอยู่ ให้รีเฟรชใหม่
-            const historyModal = document.getElementById('historyModal');
-            if(historyModal && historyModal.style.display === 'flex') {
-                if(typeof toggleHistory === 'function') {
-                    toggleHistory(); setTimeout(toggleHistory, 50); 
-                }
-            }
-        }
-    }
-});
-
-
+  });
+  window.addEventListener('focus', () => { if (database) syncState().catch(error => toast(error.message, true)); });
+  async function init() {
+    try {
+      if (!window.crypto?.subtle || !window.crypto?.randomUUID) throw new Error('กรุณาเปิดผ่าน http://localhost:4173 ด้วย Chrome หรือ Edge รุ่นปัจจุบัน');
+      database = await openDatabase();
+      state = await readState();
+      if (!state) {
+        const initial = C.createState();
+        try { await writeState(initial, -1); state = initial; } catch { state = await readState(); if (!state) throw new Error('สร้างกิจกรรมไม่ได้ กรุณาเปิดใหม่'); }
+      }
+      C.validateBackup(state);
+      locked = !!state.pin;
+      if (state.source.startsWith('https://')) $('sheetUrl').value = state.source;
+      if ('BroadcastChannel' in window) { channel = new BroadcastChannel('cosmic-wish-updates'); channel.onmessage = () => syncState().catch(error => toast(error.message, true)); }
+      render();
+    } catch (error) { $('saveStatus').textContent = 'เปิดกิจกรรมไม่สำเร็จ'; $('saveStatus').classList.add('error'); toast(error.message, true); }
+  }
+  // Scene failures must never prevent loading the activity or drawing prizes.
+  init();
+  applyAppearance(appearance, false);
+})();

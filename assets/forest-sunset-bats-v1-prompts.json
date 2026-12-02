@@ -1,0 +1,58 @@
+{
+  "generator": "Built-in image_gen",
+  "assets": [
+    {
+      "file": "forest-sunset-v1.png",
+      "prompt": "Use case: lighting-weather. Edit target: the supplied wide woodland clearing background. Create a SUNSET / EARLY DUSK lighting variant of this EXACT same scene for a cinematic animation crossfade. Preserve the precise camera, framing, aspect ratio, sizes and positions of every tree, mountain, grassy meadow, foreground leaf, boulder, pond shoreline and waterfall. Do not move or redesign any terrain or add objects. Change only lighting, sky and atmosphere: warm peach/amber/pink sunset near the distant horizon, muted mauve/lavender upper sky, deeper olive and blue-green shadowed foreground, delicate orange edge light on leaves, warm faint reflection on the pond, gentle distant evening haze. The sun has nearly set behind the distant hills: a warm horizon glow but NO visible hard solar disc anywhere; the app will animate a separate sun. Remove the bright daytime sun disk in the original upper-left sky. Keep the meadow softly visible and beautiful, not pitch black, not horror. Preserve the high quality 2.5D painterly storybook game style. No animals, bats, fireflies, people, UI, lettering, logos or watermark. Same wide 16:9 framing, no crop or perspective change. Final background bitmap, no transparency.",
+      "reference": "forest-clearing-v1.png (lighting-only edit target)",
+      "dimensions": [
+        1672,
+        941
+      ]
+    },
+    {
+      "file": "forest-bats-v1.png",
+      "prompt": "Use case: stylized-concept. Asset type: final transparent PNG game sprite atlas of ONE flying woodland bat with FOUR consecutive wingbeat animation frames. Create a square atlas with precisely TWO COLUMNS and TWO ROWS, four equal square cells. Read frames left to right, then bottom row. Exactly four full-body figures of the SAME bat, consistent identity, head and torso center at the same relative cell location and identical body size. Bat facing RIGHT in a clear three-quarter side view so it can fly across the screen from left to right. Frame 1 wings lifted up high for upstroke; frame 2 wings extended broadly near horizontal; frame 3 wings swept downward on power stroke; frame 4 wings folding slightly and recovering upward. Distinct wing positions for a seamless 4-frame looping flap. All wingtips and ears fully inside each cell with generous transparent margins, no overlap. Dark charcoal / deep plum bat, soft painterly fur, readable wing membranes with slender fingers, small friendly face and warm tiny eye highlight, subtle amber rim light from sunset. High-quality 2.5D storybook woodland game art matching the supplied forest sunset image as STYLE AND LIGHTING REFERENCE ONLY, not a background. Natural bat anatomy, graceful flight silhouette, not a superhero emblem. Genuine alpha transparency everywhere between and around figures; no colored backdrop, sky, scenery, fireflies, moon, sun, ground, cast shadows, grid lines, numbers, labels, UI, watermark or glow. Exactly four separate bat poses arranged 2 by 2.",
+      "reference": "forest-sunset-v1.png (style and lighting only)",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "frames": [
+        [
+          0,
+          0,
+          600,
+          627,
+          345,
+          372
+        ],
+        [
+          600,
+          0,
+          654,
+          627,
+          322,
+          372
+        ],
+        [
+          0,
+          627,
+          600,
+          627,
+          345,
+          333
+        ],
+        [
+          600,
+          627,
+          654,
+          627,
+          322,
+          333
+        ]
+      ],
+      "frameFormat": "sourceX, sourceY, width, height, bodyAnchorX, bodyAnchorY; four wingbeat poses"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "forest-cosmic-wish",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-based event prize draw with optional Google Sheets sync",
+  "type": "commonjs",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "start": "node hosted.js",
+    "start:local": "node launch.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

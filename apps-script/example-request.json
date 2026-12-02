@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "action": "appendWinners",
+  "token": "PASTE_API_TOKEN_FROM_SCRIPT_PROPERTIES",
+  "sessionId": "example-session-001",
+  "drawId": "example-draw-001",
+  "drawnAt": "2026-12-01T07:00:00.000Z",
+  "prize": { "id": "example-prize-001", "name": "รางวัลดวงดาว" },
+  "winners": [
+    { "id": "DEMO-001", "name": "นักเดินทางแห่งแสง", "details": [{ "label": "แผนก", "value": "ทีมสำรวจ" }] }
+  ]
+}

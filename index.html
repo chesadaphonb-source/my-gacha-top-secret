@@ -1,138 +1,97 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Cosmic Wish System</title>
-
-    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;600;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
-
-<style>
-        @keyframes pulse {
-            0% { transform: scale(1); opacity: 1; }
-            50% { transform: scale(0.98); opacity: 0.8; }
-            100% { transform: scale(1); opacity: 1; }
-        }
-
-        /* 👇👇👇 เพิ่มส่วนนี้เข้าไปครับ เพื่อให้ดาวตกวิ่ง 👇👇👇 */
-        #meteor {
-            position: fixed;
-            top: -100px;
-            right: -100px;
-            width: 300px;  /* ปรับขนาดตามรูปดาวตกของคุณ */
-            height: 300px;
-            background: url('path/to/your-meteor.png') no-repeat center center; /* อย่าลืมใส่รูป หรือใช้ CSS วาด */
-            background-size: contain;
-            z-index: 9999;
-            pointer-events: none;
-            opacity: 0;
-            transform: rotate(45deg); /* เอียงให้สมจริง */
-        }
-
-        .meteor-falling {
-            animation: meteorFall 2s ease-in-out forwards;
-        }
-
-        @keyframes meteorFall {
-            0% {
-                top: -100px;
-                right: -100px;
-                opacity: 1;
-                transform: scale(0.5) rotate(45deg);
-            }
-            100% {
-                top: 120%;   /* วิ่งเลยจอล่าง */
-                right: 120%; /* วิ่งเลยจอซ้าย */
-                opacity: 1;
-                transform: scale(1.5) rotate(45deg);
-            }
-        }
-        
-        #flashOverlay {
-            position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: white;
-            z-index: 9998;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.2s ease-out;
-        }
-        /* 👆👆👆 จบส่วนที่เพิ่ม 👆👆👆 */
-</style>
-
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta id="themeMeta" name="theme-color" content="#edf0df">
+  <meta name="description" content="สวนแห่งความโชคดี — เลือกธีม จัดการรางวัล และสุ่มผู้โชคดีจาก Sheet CSV">
+  <title>Forest Wish · สวนแห่งความโชคดี</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="assets/forest-clearing-v1.png" as="image">
+  <link rel="preload" href="assets/forest-animals-v2.png" as="image">
+  <link rel="preload" href="assets/forest-drinking-v1.png" as="image">
+  <link rel="preload" href="assets/forest-foreground-v1.png" as="image">
+  <link rel="preload" href="assets/forest-sunset-v1.png" as="image">
+  <link rel="preload" href="assets/forest-bats-v1.png" as="image">
+  <link rel="preload" href="assets/forest-bats-extra-v1.png" as="image">
+  <link rel="preload" href="assets/forest-sleep-v1.png" as="image">
+  <script src="core.js" defer></script>
+  <script src="sheet-sync.js" defer></script>
+  <script src="appearance.js" defer></script>
+  <script src="space-scene.js" defer></script>
+  <script src="forest-habitat.js" defer></script>
+  <script src="forest-scene.js" defer></script>
+  <script src="forest-reveal.js" defer></script>
+  <script src="script.js" defer></script>
 </head>
+<body data-theme="forest">
+  <canvas id="spaceCanvas" aria-hidden="true"></canvas>
+  <div class="viewport-shade" aria-hidden="true"></div>
+  <div class="flight-hud" aria-hidden="true"><span>DEEP SPACE EXPLORER · COSMIC–01</span><div class="nav-reticle"></div></div>
+  <header class="topbar">
+    <a class="brand" href="#"><span id="brandSymbol" class="brand-symbol" aria-hidden="true">❧</span><span><b id="brandName">FOREST WISH</b><small id="brandTagline">A LITTLE NATURE. A LITTLE LUCK.</small></span></a>
+    <div class="top-actions"><span id="saveStatus" class="save-status" role="status">กำลังเปิดกิจกรรม…</span><button id="fullscreenButton" class="button quiet compact">⛶ เต็มหน้าจอ</button><button id="settingsButton" class="settings-button" aria-label="ตั้งค่าและเปลี่ยนธีม" title="ตั้งค่าและเปลี่ยนธีม" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9.5 3-.6 2.1-1.8 1L5 5.6 2.5 9.9l1.6 1.6v2L2.5 15 5 19.3l2.1-.5 1.8 1 .6 2.2h5l.6-2.2 1.8-1 2.1.5 2.5-4.3-1.6-1.5v-2L21.5 10 19 5.6l-2.1.5-1.8-1-.6-2.1z"/><circle cx="12" cy="12.5" r="3.4"/></svg></button></div>
+  </header>
 
-<body> 
-    <canvas id="starCanvas"></canvas>
+  <main id="mainContent" class="scene-interface">
+    <section class="page-heading"><p id="themeEyebrow" class="eyebrow">WELCOME TO THE CLEARING</p><h1 id="themeTitle">สวนแห่งความโชคดี</h1><p id="themeSubtitle">พักชมสัตว์เดินเล่น แล้วมาพบผู้โชคดีคนต่อไปด้วยกัน</p></section>
+    <section class="panel draw-panel" aria-labelledby="drawHeading">
+      <div class="panel-top"><p class="eyebrow" id="drawHeading">ของขวัญจากลานป่า</p><span class="pill" id="modeBadge">พร้อมตั้งค่ากิจกรรม</span></div>
+      <div class="draw-content">
+        <h2 id="selectedName">เลือกรางวัลแห่งความโชคดี</h2>
+        <label class="sr-only" for="prizeSelect">เลือกรางวัลที่จะสุ่ม</label><select id="prizeSelect" disabled></select>
+        <div class="draw-metrics"><div><strong id="drawCount">0</strong><span>รางวัลที่จะสุ่ม</span></div><i></i><div><strong id="poolCount">0</strong><span>ผู้มีสิทธิ์คงเหลือ</span></div></div>
+        <p id="drawHint" class="hint">โหลดรายชื่อจาก Sheet CSV เพื่อเริ่มกิจกรรม</p>
+        <div class="draw-actions"><button id="drawButton" class="button primary" disabled>✿ เริ่มสุ่มรางวัล</button><button id="previewButton" class="button secondary" disabled>▷ Preview แอนิเมชัน</button></div>
+        <p class="micro preview-note">Preview ใช้รายชื่อจำลอง ไม่ตัดสิทธิ์และไม่บันทึกผล</p>
+        <button id="lastResultButton" class="text-button" hidden>ดูผลการสุ่มล่าสุด</button>
+      </div>
+    </section>
+  </main>
 
-    <div id="flashOverlay"></div>
-    <div id="meteor"></div>
+  <nav class="scene-toolbar" aria-label="เครื่องมือกิจกรรม"><button id="openManageButton" class="button quiet">▤ จัดกิจกรรม</button><button id="openHistoryButton" class="button quiet">◷ ประวัติ</button><span class="toolbar-divider"></span><button id="spaceViewButton" class="button quiet">❧ ชมลานป่า</button><button id="motionButton" class="button quiet" aria-pressed="false">หยุดฉาก</button></nav>
 
-    <div class="container" id="setupContainer">
-        <div class="setup-box">
-            <h1 class="gold-text">💫 Cosmic Wish System</h1>
-            <p class="sub-text">Connecting to Galactic Database...</p>
-        
-            <input type="text" id="sheetUrl" 
-                   value="https://docs.google.com/spreadsheets/d/e/2PACX-1vSOJsl1kh0r-xTWTqrXExZZfsuaZSiGUgGa9P8swt1NIIkULgR8mhbHedmDeZpq888KAZmqHAwVNXDY/pub?output=csv" 
-                   placeholder="วางลิงก์ CSV ตรงนี้...">
-            <br>
-            <button class="btn-wish" onclick="loadData()">Load Data (Admin Only)</button>
-        </div>
+  <dialog id="managementDialog" class="management-dialog" aria-labelledby="managementTitle">
+    <div class="drawer-header"><div><p class="eyebrow">EVENT MANAGEMENT</p><h2 id="managementTitle">จัดการกิจกรรม</h2></div><button id="closeManagementButton" class="icon-button" aria-label="ปิดแผงจัดกิจกรรม">×</button></div>
+    <nav class="manage-tabs" role="tablist" aria-label="ส่วนจัดการกิจกรรม"><button class="manage-tab active" id="tabParticipants" data-tab="participants" role="tab" aria-selected="true" aria-controls="panelParticipants">รายชื่อ</button><button class="manage-tab" id="tabPrizes" data-tab="prizes" role="tab" aria-selected="false" aria-controls="panelPrizes">รางวัล</button><button class="manage-tab" id="tabSheet" data-tab="sheet" role="tab" aria-selected="false" aria-controls="panelSheet">เชื่อมชีต</button><button class="manage-tab" id="tabHistory" data-tab="history" role="tab" aria-selected="false" aria-controls="panelHistory">ประวัติ</button></nav>
+    <div class="management-body">
+      <section class="manage-panel" id="panelParticipants" data-panel="participants" role="tabpanel" aria-labelledby="tabParticipants">
+        <div class="section-heading"><h3 id="sourceHeading">รายชื่อผู้เข้าร่วม</h3><span class="pill subtle">SHEET CSV</span></div>
+        <label for="sheetUrl">ลิงก์ Google Sheet ที่เผยแพร่เป็น CSV</label>
+        <div class="input-action"><input id="sheetUrl" type="url" placeholder="https://docs.google.com/…/pub?output=csv" autocomplete="off"><button id="loadButton" class="button secondary" disabled>โหลดรายชื่อ</button></div>
+        <p class="micro">คอลัมน์แรก: รหัส · คอลัมน์ที่สอง: ชื่อ · ที่เหลือ: รายละเอียด</p>
+        <div class="source-bottom"><span id="sourceSummary" class="muted">ยังไม่ได้โหลดรายชื่อ</span><label class="file-button">เลือกไฟล์ CSV<input id="csvFile" type="file" accept=".csv,text/csv" disabled></label></div>
+        <div id="sampleWrap" class="sample-wrap" hidden><div class="sample-heading">ตัวอย่างรายชื่อที่ยังมีสิทธิ์ <span>3 คนแรก</span></div><div id="sampleRows"></div></div>
+      </section>
+      <section class="manage-panel" id="panelPrizes" data-panel="prizes" role="tabpanel" aria-labelledby="tabPrizes" hidden>
+        <div class="section-heading"><h3 id="prizesHeading">จัดการรางวัล</h3><button id="addPrizeButton" class="button secondary" disabled>＋ เพิ่มรางวัล</button></div>
+        <p class="micro prize-help">เลือก แก้ชื่อ จำนวน และสีของแต่ละรางวัลได้ที่นี่</p><div id="prizeList" class="prize-list"></div><div class="panel-foot"><span id="prizeSummary">0 รางวัล</span><span>ผู้ได้รับรางวัลจะไม่นำกลับเข้ากลุ่ม</span></div>
+      </section>
+      <section class="manage-panel sheet-panel" id="panelSheet" data-panel="sheet" role="tabpanel" aria-labelledby="tabSheet" hidden>
+        <div class="section-heading"><h3 id="sheetHeading">ส่งผลสุ่มกลับเข้าชีต</h3></div><p id="sheetSyncStatus" class="muted" role="status">ยังไม่เชื่อมต่อ · ผลสุ่มบันทึกในเครื่องได้ตามปกติ</p><p class="micro">ส่งอัตโนมัติหรือส่งผลที่ค้างภายหลังได้ · Preview ไม่ส่งข้อมูลเข้าชีต</p><div class="history-tools"><button id="sheetSettingsButton" class="button secondary" disabled>ตั้งค่าการเชื่อมต่อ</button><button id="sheetSendButton" class="button primary" disabled>ส่งผลที่ค้าง</button><button id="sheetDisconnectButton" class="text-button" hidden>ปิดการเชื่อมต่อ</button></div>
+      </section>
+      <section class="manage-panel history-panel" id="panelHistory" data-panel="history" role="tabpanel" aria-labelledby="tabHistory" hidden>
+        <div class="section-heading"><h3 id="historyHeading">บันทึกผู้โชคดี</h3></div><div class="history-tools"><button id="exportButton" class="button secondary" disabled>ส่งออกผล CSV</button><button id="backupButton" class="button quiet" disabled>สำรองกิจกรรม</button><label class="file-button">กู้คืน<input id="restoreFile" type="file" accept=".json,application/json" disabled></label></div>
+        <div class="stats-strip"><div><strong id="totalStat">0</strong><span>ผู้เข้าร่วม</span></div><div><strong id="winnerStat">0</strong><span>ผู้ชนะ</span></div><div><strong id="remainingStat">0</strong><span>คงเหลือ</span></div><div><strong id="roundStat">0</strong><span>ครั้งที่สุ่ม</span></div></div>
+        <div id="historyContent" class="history-content"><div class="empty-state"><span aria-hidden="true">✧</span><p>เรื่องราวของผู้โชคดีจะเริ่มต้นที่นี่</p></div></div>
+        <div class="reset-row"><button id="resetButton" class="text-button danger" disabled>เริ่มกิจกรรมใหม่</button></div>
+      </section>
+    </div><p class="drawer-footnote">กิจกรรมบันทึกในเบราว์เซอร์เครื่องนี้ · สำรองกิจกรรมก่อนย้ายเครื่อง</p>
+  </dialog>
+
+  <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsTitle">
+    <div class="drawer-header"><div><p class="eyebrow">MAKE IT YOURS</p><h2 id="settingsTitle">บรรยากาศของคุณ</h2></div><button id="closeSettingsButton" class="icon-button" aria-label="ปิดตั้งค่าธีม">×</button></div>
+    <div class="settings-body"><fieldset class="theme-options"><legend>เลือกธีม</legend><label class="theme-option"><input id="themeForest" type="radio" name="appearanceTheme" value="forest" checked><img src="assets/forest-clearing-v1.png" width="1672" height="941" alt="ลานหญ้าเปิดโล่งยามเย็น"><span><strong>ลานป่าเปิดโล่ง</strong><small>สัตว์เดินเล่นและแสงหิ่งห้อย</small></span></label><label class="theme-option"><input id="themeSpace" type="radio" name="appearanceTheme" value="space"><img src="assets/cockpit-frame-v1.png" width="1672" height="941" alt="ห้องนักบินอวกาศ"><span><strong>ยานสำรวจอวกาศ</strong><small>ล่องชมดาวและสุ่มด้วยการวาร์ป</small></span></label></fieldset>
+      <div class="setting-row"><label for="motionEnabled">เปิดการเคลื่อนไหว<small>สัตว์ ใบไม้ หิ่งห้อย หรือฉากอวกาศ</small></label><input id="motionEnabled" type="checkbox" checked></div>
+      <div class="setting-range"><label for="sceneSpeed">ความเร็วฉาก <output id="speedReadout" for="sceneSpeed">ปกติ</output></label><input id="sceneSpeed" type="range" min="0.5" max="1.5" step="0.25" value="1"><div><span>นุ่มนวล</span><span>คึกคัก</span></div></div>
+      <p id="motionSettingHint" class="micro">เว็บจำธีมและการตั้งค่าบนเครื่องนี้ให้อัตโนมัติ</p><div class="security-setting"><span>ล็อกปุ่มจัดการด้วย PIN</span><button id="lockButton" class="button secondary" disabled>ตั้ง PIN ควบคุม</button></div>
     </div>
+  </dialog>
 
-    <div class="container" id="mainScreen" style="display:none;">
-        <div id="bannerDisplay" class="banner-display"></div>
-        <div class="pool-count" id="poolCount">Waiting for Admin...</div>
-        
-        <div id="adminControls" style="display:none;">
-            <button class="btn-wish start-btn" onclick="triggerWish()">
-                ✦ START WISH ✦
-            </button>
-        </div>
-    </div>
-
-    <div id="resultScreen">
-        <div class="result-header">
-            <h1 id="resultTitle">Rewards</h1>
-        </div>
-
-        <div class="result-content">
-            <div class="result-grid" id="resultGrid"></div>
-        </div>
-
-        <div class="control-bar" id="resultControls" style="display:none;">
-            <button class="btn-secondary" onclick="closeResult()">
-                ❮ ปิดหน้าต่างนี้
-            </button>
-            <button class="btn-wish" onclick="nextRound()">
-                รางวัลถัดไป ❯
-            </button>
-        </div> 
-    </div> 
-
-    <button class="btn-history-toggle" onclick="toggleHistory()">
-        📜 History
-    </button>
-
-    <div id="historyModal" class="history-modal">
-        <div class="history-content">
-            <div class="history-header">
-                <h2>✨ Hall of Fame ✨</h2>
-                <button class="close-btn" onclick="toggleHistory()">×</button>
-            </div>
-            <div id="historyList" class="history-body">
-                <p style="text-align:center; color:#888;">ยังไม่มีผู้ได้รับรางวัล</p>
-            </div>
-        </div>
-    </div>
-
-    <script src="script.js"></script>
+  <div class="scenic-cockpit" aria-hidden="true"><img class="scenic-cockpit-frame" src="assets/cockpit-frame-v1.png" alt="" width="1672" height="941" decoding="async" draggable="false"><div class="pilot pilot-left"><div class="pilot-bob"><img src="assets/pilot-seat-v1.png" alt="" width="1024" height="1536" decoding="async" draggable="false"></div></div><div class="pilot pilot-right"><div class="pilot-bob"><img src="assets/pilot-seat-v1.png" alt="" width="1024" height="1536" decoding="async" draggable="false"></div></div></div>
+  <nav id="voyageControls" class="voyage-controls" aria-label="ควบคุมการชมฉาก" hidden><p><span id="scenicHeading">FOREST OBSERVATION</span><span id="scenicHint">พักชมสัตว์และธรรมชาติในลานป่า</span></p><div><button id="scenicPauseButton" class="button quiet" aria-pressed="false">หยุดฉาก</button><button id="sceneSpeedButton" class="button secondary" aria-pressed="false">เพิ่มความเร็วฉาก</button><button id="exitSpaceViewButton" class="button primary">กลับหน้าสุ่ม</button></div><small>กด Esc เพื่อกลับหน้าสุ่ม</small></nav>
+  <dialog id="actionDialog" class="action-dialog" aria-labelledby="dialogTitle"><form id="dialogForm"><div class="dialog-top"><p class="eyebrow" id="dialogEyebrow">ยืนยันการจัดกิจกรรม</p><button type="button" id="dialogClose" class="icon-button" aria-label="ปิด">×</button></div><h2 id="dialogTitle"></h2><p id="dialogDescription" class="muted"></p><div id="dialogFields"></div><p id="dialogError" class="field-error" role="alert"></p><div class="dialog-actions"><button type="button" id="dialogCancel" class="button quiet">ยกเลิก</button><button type="submit" id="dialogConfirm" class="button primary">ยืนยัน</button></div></form></dialog>
+  <dialog id="showDialog" class="show-dialog" aria-label="การสุ่มรางวัล"><canvas id="warpCanvas" aria-hidden="true"></canvas><div class="show-top"><span id="showBrand" class="show-brand">❧ FOREST WISH</span><span id="showMode" class="pill">PREVIEW · ไม่บันทึกผล</span><button id="skipButton" class="button quiet">ข้ามแอนิเมชัน</button></div><div id="flightCaption" class="flight-caption" role="status"><p class="eyebrow" id="flightPhase">GATHERING FIREFLIES</p><h2 id="flightTitle">หิ่งห้อยกำลังรวมแสงแห่งโชคดี</h2><p id="flightPrize"></p><div class="flight-progress"><i id="flightProgress"></i></div></div><section id="revealPanel" class="reveal-panel" hidden><p class="eyebrow" id="revealEyebrow">A GIFT FROM THE CLEARING</p><h2 id="revealTitle"></h2><p id="revealDescription" class="muted"></p><div id="resultGrid" class="result-grid"></div><div class="reveal-actions"><button id="replayButton" class="button secondary">▷ เล่น Preview อีกครั้ง</button><button id="closeShowButton" class="button primary">กลับหน้าสุ่ม</button></div></section></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
-
-
-

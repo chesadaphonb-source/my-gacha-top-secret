@@ -1,0 +1,125 @@
+{
+  "generator": "Built-in image_gen",
+  "assets": [
+    {
+      "file": "forest-sleep-v1.png",
+      "reference": "forest-animals-v2.png (character identity)",
+      "prompt": "Use case: stylized-concept. Asset type: transparent PNG sleep-animation sprite atlas, THREE COLUMNS by THREE ROWS, nine full-body figures. The supplied animal atlas is CHARACTER IDENTITY reference only: exactly match the small spotted deer with modest antlers, beige long-eared rabbit, red-brown squirrel with curled tail, their proportions and painterly fur. Row 1 is deer; row 2 rabbit; row 3 squirrel. Each row has THREE sequential poses of that same animal, facing RIGHT: column 1 standing still drowsily, eyes half-closed, full normal height; column 2 gently crouching and folding its legs down, head lowering; column 3 fully lying curled up asleep, closed eyes and head resting naturally. Deer folds all legs underneath, head resting against shoulder; rabbit tucks paws under its body with ears relaxed along its back; squirrel curls up with fluffy tail wrapped around its body. Preserve character identity, torso center and scale across columns, feet/ground-contact baseline at the same relative height, leaving transparent space above the lower sleeping poses rather than enlarging them. Exactly 3 by 3 equal square cells; generous clear transparent margins; no body parts overlap cells; no clipped antlers, ears or tails. Warm muted dusk rim light with soft blue/plum shadows, polished 2.5D storybook woodland game art. GENUINE alpha transparency around every animal. No ground, grass, scenery, floor shadow, sleeping symbols, Z letters, pillows, blankets, text, labels, grid lines, watermark or colored backdrop. Final game sprite atlas, not a mockup.",
+      "dimensions": [
+        1261,
+        1247
+      ],
+      "species": [
+        "deer",
+        "rabbit",
+        "squirrel"
+      ],
+      "poses": [
+        "drowsy",
+        "settling",
+        "sleeping"
+      ],
+      "frames": [
+        [
+          [
+            49,
+            17,
+            339,
+            384
+          ],
+          [
+            461,
+            72,
+            347,
+            324
+          ],
+          [
+            886,
+            139,
+            336,
+            249
+          ]
+        ],
+        [
+          [
+            57,
+            462,
+            305,
+            300
+          ],
+          [
+            472,
+            530,
+            311,
+            227
+          ],
+          [
+            900,
+            584,
+            302,
+            171
+          ]
+        ],
+        [
+          [
+            15,
+            842,
+            374,
+            347
+          ],
+          [
+            451,
+            877,
+            346,
+            310
+          ],
+          [
+            887,
+            951,
+            310,
+            249
+          ]
+        ]
+      ]
+    },
+    {
+      "file": "forest-bats-extra-v1.png",
+      "reference": "forest-bats-v1.png (character identity and wing cycle)",
+      "prompt": "Use case: stylized-concept. Asset type: TWO additional wingbeat in-between poses for the EXACT same bat in the supplied four-frame bat sprite reference. Create a NEW transparent PNG with exactly TWO COLUMNS in ONE ROW, two equal square cells. The reference is CHARACTER IDENTITY and STYLE reference only; preserve the same charcoal/plum bat, amber rim light, friendly face, anatomy, three-quarter side view flying RIGHT and body scale. LEFT cell: intermediate DOWNSTROKE between the reference's horizontal wings (top-right) and fully down wings (bottom-left): wings angled downward around 30 degrees, membranes spread, not fully down. RIGHT cell: intermediate UPSTROKE between the reference's recovering wings (bottom-right) and fully up wings (top-left): wings raised around 35 degrees, slightly flexed. These are two distinct transition poses to insert into an existing 4-frame wing cycle, making 6 frames. Keep torso and head center identically positioned within each cell; entire wings, ears and feet inside each cell with generous clear margins. Maintain the original 2.5D painterly storybook fur, plum wing membranes and dusk golden edge light. Genuine clean alpha transparency everywhere outside silhouettes. No background, scenery, sun, moon, fireflies, extra bats, symbols, captions, numbers, grid lines, shadows, watermark or colored halos. Exactly two full-body bats, side by side, consistent body size.",
+      "dimensions": [
+        1774,
+        887
+      ],
+      "poses": [
+        "intermediate downstroke",
+        "intermediate upstroke"
+      ]
+    }
+  ],
+  "batCycle": [
+    {
+      "file": "forest-bats-v1.png",
+      "frame": 0
+    },
+    {
+      "file": "forest-bats-v1.png",
+      "frame": 1
+    },
+    {
+      "file": "forest-bats-extra-v1.png",
+      "frame": 0
+    },
+    {
+      "file": "forest-bats-v1.png",
+      "frame": 2
+    },
+    {
+      "file": "forest-bats-v1.png",
+      "frame": 3
+    },
+    {
+      "file": "forest-bats-extra-v1.png",
+      "frame": 1
+    }
+  ]
+}
