@@ -18,36 +18,36 @@ function rig(width=1280,height=800){
 test('sunset, rising swarm, full-screen veil and bat chase finish before the slower result reveal',()=>{
   const phases=new Set();
   for(let t=0;t<=Reveal.duration;t+=.025){const state=Reveal.sample(t);phases.add(state.phase);for(const key of ['sunset','night','rise','cover','chase','fog','progress'])assert.ok(state[key]>=0&&state[key]<=1);if(t<Reveal.revealAt)assert.equal(state.reveal,false);}
-  assert.equal(phases.size,5);assert.ok(Reveal.revealAt>=12);assert.ok(Reveal.sample(8).cover>.9);assert.equal(Reveal.sample(Reveal.revealAt).cover,0);assert.equal(Reveal.sample(Reveal.revealAt).chase,1);assert.equal(Reveal.sample(Reveal.revealAt).reveal,true);assert.equal(Reveal.sample(NaN).progress,0);
+  assert.equal(phases.size,5);assert.ok(Reveal.revealAt>=20&&Reveal.revealAt<=25);assert.ok(Reveal.sample(16).cover>.9);assert.equal(Reveal.sample(6).rise,0);assert.equal(Reveal.sample(12).night,1);assert.equal(Reveal.sample(Reveal.revealAt).cover,0);assert.equal(Reveal.sample(Reveal.revealAt).chase,1);assert.equal(Reveal.sample(Reveal.revealAt).reveal,true);assert.equal(Reveal.sample(NaN).progress,0);
 });
 test('sunset, swarm, all six bat frames and afterglow draw finite geometry and release image handlers',()=>{
   const r=rig(),effect=Reveal.create(r.canvas,{environment:r.environment,color:'#eab308',random:()=>.37});
-  for(const time of [0,.8,2.5,4,6,7,8.4,10,11.8])effect.paint(time);
-  for(let time=8.5;time<11.6;time+=.05)effect.paint(time);
+  for(const time of [0,.8,2.5,4,6,9,12,14,17,20,22.8])effect.paint(time);
+  for(let time=12.5;time<22.6;time+=.05)effect.paint(time);
   assert.equal(r.spriteFrames.size,6);assert.equal(effect.getStats().imagesReady,true);
-  effect.paint(12.3,{revealed:true,age:.1});effect.paint(14.3,{revealed:true,age:2});
+  effect.paint(23.1,{revealed:true,age:.1});effect.paint(25,{revealed:true,age:2});
   assert.ok(r.draws>1000);assert.ok(r.styles.some(style=>style.includes('234,179,8')));assert.equal(r.stack.length,0);assert.equal(r.ctx.globalCompositeOperation,'source-over');assert.equal(r.ctx.globalAlpha,1);
-  const arcs=r.arcs;effect.paint(17,{revealed:true,age:4});assert.equal(r.arcs,arcs);const before=r.draws;effect.destroy();effect.paint(4);assert.equal(r.draws,before);assert.equal(effect.getStats().disposed,true);assert.ok(r.images.every(image=>image.onerror===null&&image.onload===null));
+  const arcs=r.arcs;effect.paint(27,{revealed:true,age:4});assert.equal(r.arcs,arcs);const before=r.draws;effect.destroy();effect.paint(4);assert.equal(r.draws,before);assert.equal(effect.getStats().disposed,true);assert.ok(r.images.every(image=>image.onerror===null&&image.onload===null));
 });
 test('fireflies rise across the screen and flee left-to-right ahead of the bat flock',()=>{
   const p={u:.1,v:.3,delay:.2,depth:.6,phase:0},right={...p,u:.9};
   const origin=Reveal.groundOrigin(p,1280,800),initial=Reveal.motePosition(p,0,1280,800);assert.equal(initial.x,origin.x);assert.equal(initial.y,origin.y);assert.ok(initial.y<800&&initial.y>400);
-  assert.ok(Reveal.motePosition({...p,v:.95},3.9,1280,800).y<origin.y);
-  for(const u of [.1,.5,.9])for(const v of [.1,.5,.9]){const q=Reveal.motePosition({...p,u,v},7.8,1280,800);assert.ok(q.x>0&&q.x<1280&&q.y>0&&q.y<800);assert.equal(q.flee,0);}
-  assert.ok(Reveal.motePosition(p,9.6,1280,800).flee>Reveal.motePosition(right,9.6,1280,800).flee);
+  assert.ok(Reveal.motePosition({...p,v:.95},7.5,1280,800).y<origin.y);
+  for(const u of [.1,.5,.9])for(const v of [.1,.5,.9]){const q=Reveal.motePosition({...p,u,v},16,1280,800);assert.ok(q.x>0&&q.x<1280&&q.y>0&&q.y<800);assert.equal(q.flee,0);}
+  assert.ok(Reveal.motePosition(p,19.7,1280,800).flee>Reveal.motePosition(right,19.7,1280,800).flee);
   const gone=Reveal.motePosition(right,Reveal.revealAt,1280,800);assert.equal(gone.flee,1);assert.ok(gone.x>1280&&gone.y<0);
 });
 test('mobile caps flock and swarm sizes; skipping never starts a late bat chase',()=>{
   const small=rig(390,844),mobile=Reveal.create(small.canvas,{environment:small.environment,color:'invalid'}),large=rig(),desktop=Reveal.create(large.canvas,{environment:large.environment});
   assert.ok(mobile.getStats().particles<desktop.getStats().particles);assert.ok(mobile.getStats().bats<desktop.getStats().bats);assert.equal(mobile.getStats().color,'#d8b65d');
   mobile.paint(.2,{revealed:true,age:0});assert.equal(mobile.getStats().phase,5);assert.equal(mobile.getStats().frames.length,0);assert.ok(!small.styles.some(style=>style.startsWith('rgba(24,42,24,')));
-  mobile.paint(12.3,{revealed:true,age:12.1});assert.equal(mobile.getStats().frames.length,0);
-  desktop.paint(11.9,{revealed:true,age:0});desktop.paint(12.3,{revealed:true,age:.4});assert.equal(desktop.getStats().frames.length,0);
+  mobile.paint(23.1,{revealed:true,age:22.9});assert.equal(mobile.getStats().frames.length,0);
+  desktop.paint(22.9,{revealed:true,age:0});desktop.paint(23.3,{revealed:true,age:.4});assert.equal(desktop.getStats().frames.length,0);
   mobile.destroy();desktop.destroy();
 });
 test('bat chase has a six-pose fallback if sprite loading is unavailable',()=>{
   const r=rig();delete r.environment.Image;const effect=Reveal.create(r.canvas,{environment:r.environment});const frames=new Set();
-  for(let t=8.5;t<10;t+=.05){effect.paint(t);effect.getStats().frames.forEach(frame=>frames.add(frame));}
+  for(let t=12.5;t<14;t+=.05){effect.paint(t);effect.getStats().frames.forEach(frame=>frames.add(frame));}
   assert.equal(frames.size,6);assert.equal(effect.getStats().imagesReady,false);effect.destroy();
 });
 
@@ -60,8 +60,28 @@ test('firefly emission roots remain on visible dry grass across desktop, mobile 
 });
 
 test('layered reveal draws far and mid passes separately and reserves foreground bats for the near pass',()=>{
-  const r=rig(),effect=Reveal.create(r.canvas,{environment:r.environment});
-  effect.paintLayer('far',9.4);const far=new Set(r.spriteFrames);assert.equal(far.size,0);
-  effect.paintLayer('mid',9.4);assert.ok(r.spriteFrames.size>0);effect.paint(9.4,{layered:true});assert.deepEqual(effect.getStats().passes,['far','mid','near']);
+  const r=rig(),effect=Reveal.create(r.canvas,{environment:r.environment,random:()=>.37});
+  effect.paintLayer('far',13);assert.ok(r.spriteFrames.size>0);
+  r.spriteFrames.clear();effect.paintLayer('far',16.5);assert.equal(r.spriteFrames.size,0);
+  effect.paintLayer('mid',16.5);assert.ok(r.spriteFrames.size>0);effect.paint(16.5,{layered:true});assert.deepEqual(effect.getStats().passes,['far','mid','near']);
+  r.spriteFrames.clear();effect.paintLayer('far',22);effect.paintLayer('mid',22);assert.equal(r.spriteFrames.size,0);
+  effect.paint(22,{layered:true});assert.ok(r.spriteFrames.size>0);
   assert.equal(r.stack.length,0);effect.destroy();
+});
+
+test('bats emerge at dusk, circle the pond and approach the viewer without jumps at flight transitions',()=>{
+  const H=require('../forest-habitat.js'),p={delay:0,lane:.4,depth:.6,phase:.7};
+  for(const [width,height] of [[1280,800],[390,844],[2560,1080]]){
+    assert.equal(Reveal.batPosition(p,11.9,width,height),null);
+    const far=Reveal.batPosition(p,13,width,height),mid=Reveal.batPosition(p,16,width,height),near=Reveal.batPosition(p,21,width,height);
+    assert.equal(far.layer,'far');assert.equal(mid.layer,'mid');assert.equal(near.layer,'near');assert.ok(far.size<mid.size&&mid.size<near.size);
+    const view=H.cover(width,height),worldX=(mid.x-view.x)/view.scale,worldY=(mid.y-view.y)/view.scale;
+    assert.ok(worldX>=156&&worldX<=284);assert.ok(worldY>=543&&worldY<=577);
+    for(const transition of [15,18]){
+      const before=Reveal.batPosition(p,transition-.00001,width,height),after=Reveal.batPosition(p,transition,width,height);
+      assert.ok(Math.hypot(after.x-before.x,after.y-before.y)<.05);
+    }
+    for(let t=12;t<=22.3;t+=.025){const q=Reveal.batPosition(p,t,width,height);assert.ok(q);for(const key of ['x','y','size','alpha','rotation'])assert.ok(Number.isFinite(q[key]));assert.ok(q.frame>=0&&q.frame<6);assert.ok(q.alpha>=0&&q.alpha<=1);}
+    assert.equal(Reveal.batPosition(p,24,width,height),null);
+  }
 });

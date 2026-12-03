@@ -431,11 +431,11 @@
     if (reduced) { scene.paint(0); reveal(); return () => scene.destroy(); }
     const effects = window.ForestReveal?.create(canvas, { color: hex, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
     let frameId, stopped = false, phase = -1, previous = performance.now(), revealedAt = null; const start = previous;
-    const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['A SEA OF FIREFLIES','แสงหิ่งห้อยปกคลุมทั่วทั้งป่า'],['THE NIGHT CHASE','ฝูงค้างคาวมาแล้ว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
+    const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['FORAGING ABOVE THE POND','ค้างคาวออกหาอาหารเหนือบ่อน้ำ'],['THE NIGHT CHASE','หิ่งห้อยแตกฝูงหลบค้างคาว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
     function frame(now) {
       if (stopped) return;
       const elapsed = Math.max(0,(now-start)/1000);
-      const state = effects?.sample(elapsed) || { progress: Math.min(1,elapsed/12.2), phase: elapsed<3.8?0:elapsed<6.8?1:elapsed<8.5?2:elapsed<11.7?3:4, sunset: Math.min(1,elapsed/3.5), fog: .025, reveal: elapsed>=12.2 };
+      const state = effects?.sample(elapsed) || { progress: Math.min(1,elapsed/23), phase: elapsed<6?0:elapsed<12?1:elapsed<18?2:elapsed<21.5?3:4, sunset: Math.min(1,elapsed/3), night: Math.max(0,Math.min(1,(elapsed-3.2)/7.3)), fog: .025, reveal: elapsed>=23 };
       if (state.reveal && !isRevealed()) reveal();
       const revealed = isRevealed();
       if (revealed && revealedAt === null) revealedAt = now;

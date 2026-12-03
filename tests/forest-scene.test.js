@@ -83,7 +83,7 @@ test('forest reveal completes once, including its fog, and cleans up the rendere
  const source=fs.readFileSync(path.join(__dirname,'../script.js'),'utf8');const code=source.slice(source.indexOf('  function animateForest('),source.indexOf('  // One continuous canvas journey:')).trim();
  const context={$,window:{ForestScene:{create:(canvas,options)=>Forest.create(canvas,{...options,environment:r.env,random:r.random})}},performance:{now:()=>1000},matchMedia:()=>({matches:false}),requestAnimationFrame(fn){callback=fn;return 1},cancelAnimationFrame(){},Math};
  const animate=vm.runInNewContext('('+code+')',context);const stop=animate('#70d9da',()=>revealed,()=>{revealed=true;reveals++});
- for(const now of [1000,5000,9000,13200,16000])callback(now);assert.equal(reveals,1);assert.equal(nodes.get('flightProgress').style.width,'100%');stop();assert.equal(r.countListeners(),0);
+ for(const now of [1000,7000,13000,19000,24000,27000])callback(now);assert.equal(reveals,1);assert.equal(nodes.get('flightProgress').style.width,'100%');stop();assert.equal(r.countListeners(),0);
 });
 
 function flightRig(reduced=false){
@@ -98,15 +98,15 @@ function flightRig(reduced=false){
 }
 test('forest ceremony holds the result through sunset and the bat chase, then reveals once',()=>{
  const f=flightRig();
- for(const now of [1000,5000,8500,10300,12900,13199])f.tick(now);
+ for(const now of [1000,7000,13000,19000,23000,23999])f.tick(now);
  assert.equal(f.reveals,0);assert.equal(f.$('flightPhase').textContent,'LUCK COMES INTO VIEW');assert.equal(f.effects[0].getStats().phase,4);
- f.tick(13200);f.tick(16000);assert.equal(f.reveals,1);assert.equal(f.$('flightProgress').style.width,'100%');
+ f.tick(24000);f.tick(27000);assert.equal(f.reveals,1);assert.equal(f.$('flightProgress').style.width,'100%');
  assert.equal(f.r.ctx.globalCompositeOperation,'source-over');f.stop();f.stop();assert.equal(f.callbacks.size,0);assert.equal(f.r.countListeners(),0);assert.equal(f.effects[0].getStats().disposed,true);
 });
 test('skipping during the swarm keeps the chosen result and never starts a late chase',()=>{
- const f=flightRig();f.tick(8500);f.skip();f.tick(8550);
+ const f=flightRig();f.tick(17000);f.skip();f.tick(17050);
  assert.equal(f.reveals,1);assert.equal(f.effects[0].getStats().phase,5);assert.equal(f.$('flightProgress').style.width,'100%');
- f.tick(16000);assert.equal(f.reveals,1);f.stop();assert.equal(f.callbacks.size,0);assert.equal(f.r.countListeners(),0);
+ f.tick(27000);assert.equal(f.reveals,1);assert.equal(f.effects[0].getStats().frames.length,0);f.stop();assert.equal(f.callbacks.size,0);assert.equal(f.r.countListeners(),0);
 });
 test('reduced motion reveals immediately without a firefly ceremony or animation loop',()=>{
  const f=flightRig(true);assert.equal(f.reveals,1);assert.equal(f.effects.length,0);assert.equal(f.callbacks.size,0);f.stop();assert.equal(f.r.countListeners(),0);

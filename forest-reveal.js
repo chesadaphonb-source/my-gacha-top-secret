@@ -4,7 +4,7 @@
   if(typeof module==='object'&&module.exports)module.exports=api;else root.ForestReveal=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(root){
   'use strict';
-  const TAU=Math.PI*2,DURATION=13.6,REVEAL_AT=12.2;
+  const TAU=Math.PI*2,DURATION=24.6,REVEAL_AT=23;
   const Habitat=typeof module==='object'&&module.exports?require('./forest-habitat.js'):root.ForestHabitat;
   // Source bounds and body anchors measured on the 1254-square atlas. Body stays fixed while wings move.
   // Last two fields select the atlas and the scale reference, preserving body size across sheets.
@@ -13,25 +13,46 @@
   const smooth=(a,b,value)=>{const t=clamp((value-a)/(b-a));return t*t*(3-2*t);};
   function sample(seconds){
     const t=Math.max(0,Number.isFinite(seconds)?seconds:0);
-    return {progress:clamp(t/REVEAL_AT),phase:t<3.8?0:t<6.8?1:t<8.5?2:t<11.7?3:4,
-      sunset:smooth(0,1.25,t),night:smooth(2.3,6.8,t),rise:smooth(3.2,6.8,t),
-      cover:smooth(5.2,7.2,t)*(1-smooth(8.7,11.9,t)),chase:smooth(8.4,11.9,t),
-      fog:.025*smooth(2,5,t),reveal:t>=REVEAL_AT};
+    return {progress:clamp(t/REVEAL_AT),phase:t<6?0:t<12?1:t<18?2:t<21.5?3:4,
+      sunset:smooth(0,3,t),night:smooth(3.2,10.5,t),rise:smooth(6,12,t),
+      cover:smooth(10,14.5,t)*(1-smooth(18,22.7,t)),chase:smooth(18,22.7,t),
+      fog:.025*smooth(4,9,t),reveal:t>=REVEAL_AT};
   }
   function motePosition(p,seconds,width,height){
-    const rise=smooth(3.5+p.delay,6.4+p.delay,seconds),flee=smooth(8.45+p.u*2.3+p.delay*.25,9.60+p.u*2.3+p.delay*.25,seconds),origin=groundOrigin(p,width,height);
+    const rise=smooth(6+p.delay,11.3+p.delay,seconds),flee=smooth(18+p.u*2.4+p.delay*.25,19.9+p.u*2.4+p.delay*.25,seconds),origin=groundOrigin(p,width,height);
     const x=origin.x*(1-rise)+p.u*width*rise+Math.sin(seconds*.85+p.phase)*(7+p.depth*11)*rise;
     // The first part of every path rises out of the grass, even for a low screen destination.
     const targetY=p.v*height,controlY=origin.y-Math.max(height*.24,(origin.y-targetY)*.55);
     const y=(1-rise)*(1-rise)*origin.y+2*(1-rise)*rise*controlY+rise*rise*targetY+Math.cos(seconds*.7+p.phase)*9*rise;
     const endX=width*(1.15+p.depth*.5),endY=p.v<.5?-height*(.18+p.depth*.3):height*(1.18+p.depth*.3);
-    return {x:x*(1-flee)+endX*flee,y:y*(1-flee)+endY*flee,rise,flee,glimmer:smooth(2.7+p.delay,3.5+p.delay,seconds)};
+    return {x:x*(1-flee)+endX*flee,y:y*(1-flee)+endY*flee,rise,flee,glimmer:smooth(5.4+p.delay,6.3+p.delay,seconds)};
   }
   function groundOrigin(p,width,height){
     const r=p.root||p,view=Habitat.cover(width,height),depth=clamp(r.depth||0);
     const y=Math.max(615,Math.min(view.bottom-10,Math.max(view.top+25,Habitat.height*(.65+depth*.25)+(r.ground??.5)*18)));
     const x=Math.max(view.left+5,Math.min(view.right-5,Math.max(view.left+(view.right-view.left)*r.u,Habitat.waterRight(y)+18)));
     return {x:view.x+x*view.scale,y:view.y+y*view.scale,worldX:x,worldY:y,depth};
+  }
+  function batPosition(p,seconds,width,height){
+    const t=seconds-12-p.delay*.55;if(t<0||t>10.3)return null;
+    const view=Habitat.cover(width,height),project=(x,y)=>({x:view.x+x*view.scale,y:view.y+y*view.scale});
+    // Flight follows the actual pond in image space. It can leave a portrait crop while foraging.
+    const pond=project(220,560),orbit=age=>({x:pond.x+Math.cos(p.phase+age*2)*64*view.scale,y:pond.y+Math.sin(p.phase+age*2)*17*view.scale});
+    const origin=project(580+p.lane*650,465),start={x:Math.max(width*.12,Math.min(width*.88,origin.x)),y:Math.max(height*.2,Math.min(height*.53,origin.y))};
+    let x,y,size,alpha,layer;
+    if(t<3){
+      const a=smooth(0,3,t),target=orbit(0),bend={x:(start.x+target.x)*.5,y:Math.min(start.y,target.y)-height*.06};
+      x=(1-a)**2*start.x+2*(1-a)*a*bend.x+a*a*target.x;y=(1-a)**2*start.y+2*(1-a)*a*bend.y+a*a*target.y;
+      size=.14+a*.26;alpha=smooth(0,.65,t)*(.36+a*.35);layer='far';
+    }else if(t<6){
+      ({x,y}=orbit(t-3));size=.40+Math.sin((t-3)*Math.PI/3)*.06;alpha=.71;layer='mid';
+    }else{
+      const a=smooth(6,10.3,t),launch=orbit(3),end={x:width*(1.2+p.depth*.18),y:height*(.12+p.lane*.8)},bend={x:width*.48,y:height*(.18+p.lane*.55)};
+      x=(1-a)**2*launch.x+2*(1-a)*a*bend.x+a*a*end.x;y=(1-a)**2*launch.y+2*(1-a)*a*bend.y+a*a*end.y;
+      y+=Math.sin((t-6)*2+p.phase)*height*.025*Math.sin(Math.PI*a);
+      size=.40+a*(.6+p.depth*.3);alpha=.71+a*.29;layer=a<.42?'mid':'near';
+    }
+    return {x,y,size,alpha,layer,frame:Math.floor(t*(11+p.depth*4)+p.phase)%6,rotation:Math.cos(t*2+p.phase)*.07};
   }
   function create(canvas,options={}){
     const ctx=canvas?.getContext('2d'),env=options.environment||root,random=options.random||Math.random;
@@ -65,16 +86,16 @@
       sky.addColorStop(0,`rgba(26,21,57,${state.night*.45})`);sky.addColorStop(.5,`rgba(124,58,56,${state.sunset*.11})`);sky.addColorStop(1,`rgba(4,24,25,${state.night*.43})`);
       ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
       // The disc descends into the distant hills; clipping keeps it behind the horizon.
-      if(seconds>.9&&seconds<4.1){
-        const scale=Math.max(width/1672,height/941),ox=(width-1672*scale)/2,oy=(height-941*scale)/2,t=smooth(.9,4.1,seconds);
+      if(seconds>.9&&seconds<6.2){
+        const scale=Math.max(width/1672,height/941),ox=(width-1672*scale)/2,oy=(height-941*scale)/2,t=smooth(.9,6.2,seconds);
         ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);ctx.beginPath();ctx.moveTo(480,0);ctx.lineTo(810,0);ctx.lineTo(810,393);ctx.lineTo(750,405);ctx.lineTo(700,395);ctx.lineTo(650,407);ctx.lineTo(600,414);ctx.lineTo(480,420);ctx.closePath();ctx.clip();
-        const x=620+t*32,y=301+t*143,alpha=smooth(.9,1.5,seconds)*(1-smooth(3.65,4.1,seconds));
+        const x=620+t*32,y=301+t*143,alpha=smooth(.9,2,seconds)*(1-smooth(5.4,6.2,seconds));
         const glow=ctx.createRadialGradient(x,y,0,x,y,95);glow.addColorStop(0,`rgba(255,174,87,${alpha*.65})`);glow.addColorStop(1,'rgba(255,150,70,0)');ctx.fillStyle=glow;ctx.fillRect(x-95,y-95,190,190);
         ctx.beginPath();ctx.arc(x,y,25,0,TAU);ctx.fillStyle=`rgba(255,209,132,${alpha})`;ctx.fill();ctx.restore();
       }
     }
     function swarmVeil(seconds,state,width,height){
-      if(seconds<3.2)return;
+      if(seconds<6)return;
       // Warm overlapping bokeh clouds obscure the meadow across the whole frame at the peak.
       clouds.forEach(p=>{
         const x=p.x*width+Math.sin(seconds*.3+p.phase)*22,y=p.y*height,r=Math.max(width*.24,height*.30),g=ctx.createRadialGradient(x,y,0,x,y,r);
@@ -83,7 +104,7 @@
       ctx.fillStyle=`rgba(24,42,24,${state.cover*.40})`;ctx.fillRect(0,0,width,height);
     }
     function swarmParticles(seconds,width,height,layer='all'){
-      if(seconds<2.7)return;
+      if(seconds<5.4)return;
       ctx.save();ctx.globalCompositeOperation='lighter';
       motes.forEach((p,i)=>{
         const q=motePosition(p,seconds,width,height);if(q.glimmer===0||q.flee>=1)return;
@@ -99,13 +120,10 @@
     }
     function flock(seconds,width,height,fade=1,layer='all'){
       bats.forEach(p=>{
-        if(layer==='mid'&&p.depth>=.55||layer==='near'&&p.depth<.55)return;
-        const t=seconds-8.4-p.delay;if(t<0)return;
-        const travel=t/(3.0+p.depth*.55),x=width*(-.23+travel*1.65),y=height*p.lane+Math.sin(t*2+p.phase)*height*.035;
-        if(x>width+160)return;
-        const frame=Math.floor(t*(11+p.depth*4)+p.phase)%6,size=(mobile?26:30)+p.depth*(mobile?52:83),f=BAT_FRAMES[frame],atlas=atlases[f[6]];lastFrames.push(frame);
-        ctx.save();ctx.globalAlpha=(.62+p.depth*.38)*fade;ctx.translate(x,y);ctx.rotate(Math.cos(t*2+p.phase)*.07);
-        ctx.filter=p.depth<.55?'blur(.45px)':'none';
+        const q=batPosition(p,seconds,width,height);if(!q||layer!=='all'&&q.layer!==layer)return;
+        const {frame,x,y}=q,size=((mobile?26:30)+p.depth*(mobile?52:83))*q.size,f=BAT_FRAMES[frame],atlas=atlases[f[6]];lastFrames.push(frame);
+        ctx.save();ctx.globalAlpha=q.alpha*fade;ctx.translate(x,y);ctx.rotate(q.rotation);
+        ctx.filter=q.layer==='far'?'blur(.45px)':'none';
         if(atlas?.complete&&atlas.naturalWidth){const scale=size/f[7];ctx.drawImage(atlas,f[0],f[1],f[2],f[3],-f[4]*scale,-f[5]*scale,f[2]*scale,f[3]*scale);}
         else fallbackBat(size,frame);
         ctx.restore();
@@ -125,7 +143,7 @@
       if(!settings.layered){lastFrames=[];passOrder=[];}
       ctx.save();
       if(settings.revealed){
-        evening(5,{sunset:1,night:1},width,height);
+        evening(REVEAL_AT,{sunset:1,night:1},width,height);
         if(skippedReveal===null)skippedReveal=seconds<REVEAL_AT;
         const age=Math.max(0,settings.age||0),skipped=skippedReveal;
         if(!skipped)flock(seconds,width,height,1-smooth(0,1.3,age),settings.layered?'near':'all');else lastFrames=[];
@@ -136,8 +154,8 @@
     }
     function paintLayer(layer,seconds,settings={}){
       if(disposed||!ctx)return;if(layer==='far'){lastFrames=[];passOrder=[];}passOrder.push(layer);
-      if(settings.revealed){if(layer==='mid'&&seconds>=REVEAL_AT&&skippedReveal!==true)flock(seconds,env.innerWidth||1280,env.innerHeight||720,1-smooth(0,1.3,settings.age||0),'mid');return;}
-      const width=env.innerWidth||1280,height=env.innerHeight||720;swarmParticles(seconds,width,height,layer);if(layer==='mid')flock(seconds,width,height,1,'mid');
+      if(settings.revealed){if(seconds>=REVEAL_AT&&skippedReveal!==true)flock(seconds,env.innerWidth||1280,env.innerHeight||720,1-smooth(0,1.3,settings.age||0),layer);return;}
+      const width=env.innerWidth||1280,height=env.innerHeight||720;swarmParticles(seconds,width,height,layer);flock(seconds,width,height,1,layer);
     }
     function emissionPatches(){
       return roots.map(root=>{const origin=groundOrigin(root,env.innerWidth||1280,env.innerHeight||720);return{x:origin.worldX,y:origin.worldY+2,width:32+root.depth*22,height:5+root.depth*7};});
@@ -147,5 +165,5 @@
       getStats:()=>({particles:motes.length,bats:bats.length,frames:[...lastFrames],passes:[...passOrder],phase:lastPhase,painted,disposed,color:valid,imagesReady:images.length===3&&images.every(image=>image.complete&&image.naturalWidth>0)}),
       destroy(){if(disposed)return;disposed=true;images.forEach(image=>{image.onload=null;image.onerror=null;});}};
   }
-  return {create,sample,motePosition,groundOrigin,batFrames:BAT_FRAMES,duration:DURATION,revealAt:REVEAL_AT};
+  return {create,sample,motePosition,groundOrigin,batPosition,batFrames:BAT_FRAMES,duration:DURATION,revealAt:REVEAL_AT};
 });
