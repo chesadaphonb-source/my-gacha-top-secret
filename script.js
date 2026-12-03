@@ -7,7 +7,7 @@
   const fmt = value => Number(value).toLocaleString('th-TH');
   const clone = value => structuredClone(value);
   let state, database, busy = false, locked = false, showing = false, pendingSync = false;
-  let channel, toastTimer, stopFlight = () => {}, revealFlight = () => {}, activeShow;
+  let channel, toastTimer, stopFlight = () => {}, revealFlight = () => {}, activeShow, resultPresentation;
   const actionDialog = $('actionDialog'), showDialog = $('showDialog');
   let closeAction = () => {}, dialogBusy = false;
   // Connection key deliberately stays in memory; backups and IndexedDB contain no key.
@@ -383,52 +383,108 @@
     $('flightCaption').hidden = false; $('revealPanel').hidden = true; $('skipButton').hidden = false;
     $('flightPhase').textContent = forest ? 'SUNSET OVER THE CLEARING' : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? 'พระอาทิตย์กำลังลับขอบฟ้า' : 'เตรียมระบบขับเคลื่อนวาร์ป';
     $('flightPrize').textContent = draw.prize.name; $('flightProgress').style.width = '0%';
+    $('skipButton').textContent = 'ข้ามแอนิเมชัน'; $('revealActions').hidden = true; $('resultAnnouncement').textContent = '';
     $('resultGrid').replaceChildren(); showDialog.showModal(); showDialog.scrollTop = 0;
     let revealed = false;
-    revealFlight = () => {
-      if (revealed) return; revealed = true;
-      showDialog.classList.remove('forest-charging');
-      $('flightCaption').hidden = true; $('revealPanel').hidden = false; $('skipButton').hidden = true;
-      $('revealEyebrow').textContent = preview ? 'PREVIEW · นี่คือรายชื่อจำลอง' : forest ? 'A GIFT FROM THE CLEARING' : 'THE STARS HAVE CHOSEN';
-      $('revealTitle').textContent = draw.prize.name;
-      $('revealDescription').textContent = preview ? `ตัวอย่าง ${draw.winners.length} ใบ · ไม่ใช้รายชื่อจริงและไม่เปลี่ยนผลกิจกรรม` : `ยินดีกับผู้โชคดีทั้ง ${fmt(draw.winners.length)} คน · ผลบันทึกไว้ในประวัติแล้ว`;
-      $('replayButton').hidden = !preview;
-      renderResultCards(draw.winners, 0);
-      $('closeShowButton').focus({ preventScroll: true });
+    revealFlight = (instant = false) => {
+      if (revealed) { if (instant) resultPresentation?.finish(); return; } revealed = true;
+      $('flightCaption').hidden = true;
+      resultPresentation = presentResults(draw, preview, { instant: instant || immediate });
     };
     try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight) : animateUniverse(draw.prize.color, () => revealed, revealFlight); }
-    catch (error) { console.warn('Warp animation unavailable:', error.message); stopFlight = () => {}; revealFlight(); }
-    if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) revealFlight();
+    catch (error) { console.warn('Warp animation unavailable:', error.message); stopFlight = () => {}; revealFlight(true); }
+    if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) revealFlight(true);
   }
-  function renderResultCards(winners, start) {
+  function presentResults(draw, preview, { instant = false } = {}) {
+    const forest = appearance.theme === 'forest', winners = draw.winners, limit = Math.min(100, winners.length);
+    const grid = $('resultGrid'), timers = new Set(); let cancelled = false, complete = false, titleShown = false, inserted = 0;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
+    const later = (fn, delay) => { const id = setTimeout(() => { timers.delete(id); if (!cancelled && !complete) fn(); }, delay); timers.add(id); };
+    $('revealEyebrow').textContent = preview ? 'PREVIEW · นี่คือรายชื่อจำลอง' : forest ? 'A GIFT FROM THE CLEARING' : 'THE STARS HAVE CHOSEN';
+    $('revealTitle').textContent = draw.prize.name;
+    $('revealDescription').textContent = preview ? `ตัวอย่าง ${winners.length} ใบ · ไม่ใช้รายชื่อจริงและไม่เปลี่ยนผลกิจกรรม` : `ยินดีกับผู้โชคดีทั้ง ${fmt(winners.length)} คน · ผลบันทึกไว้ในประวัติแล้ว`;
+    $('replayButton').hidden = !preview; $('revealActions').hidden = true;
+    grid.setAttribute('aria-busy', 'true'); showDialog.classList.add('result-presenting');
+    $('skipButton').hidden = false; $('skipButton').textContent = 'แสดงผลทั้งหมด';
+    function showTitle(animate) {
+      if (titleShown) return; titleShown = true;
+      showDialog.classList.remove('forest-charging');
+      showDialog.classList.toggle('result-intro', animate);
+      $('revealPanel').hidden = false; $('revealTitle').focus({ preventScroll: true });
+    }
+    function finishStage() {
+      complete = true; clearTimers(); reduced.removeEventListener?.('change', reduceMotion);
+      grid.setAttribute('aria-busy', 'false');
+      renderResultCards(winners, inserted, { count: 0 });
+      $('resultAnnouncement').textContent = `แสดงผู้โชคดี ${fmt(inserted)} คน จากทั้งหมด ${fmt(winners.length)} คน`;
+      $('revealActions').hidden = false; $('skipButton').hidden = true;
+      showDialog.classList.remove('result-presenting');
+    }
+    function finish() {
+      if (cancelled) return;
+      // Also finish card animations when the user skips just after the final batch was inserted.
+      showDialog.classList.remove('result-intro');
+      grid.querySelectorAll('.result-card').forEach(card => card.classList.add('instant-card'));
+      if (!complete) {
+        clearTimers(); showTitle(false);
+        renderResultCards(winners, inserted, { count: limit - inserted, animate: false, more: false }); inserted = limit;
+        finishStage();
+      }
+      $('closeShowButton').focus({ preventScroll: true });
+    }
+    function reduceMotion(event) { if (event.matches) finish(); }
+    if (instant || reduced.matches || !limit) finish();
+    else {
+      reduced.addEventListener?.('change', reduceMotion);
+      const pause = forest ? 850 : 400, firstCard = pause + 1050;
+      const batchSize = limit <= 5 ? 1 : limit <= 20 ? 4 : Math.ceil(limit / 5), interval = limit <= 5 ? 480 : 650;
+      later(() => showTitle(true), pause);
+      let batch = 0;
+      for (let start = 0; start < limit; start += batchSize, batch++) {
+        const count = Math.min(batchSize, limit - start);
+        later(() => {
+          renderResultCards(winners, start, { count, more: false, stagger: .07 }); inserted = start + count;
+          $('resultAnnouncement').textContent = `ประกาศผู้โชคดีแล้ว ${fmt(inserted)} จาก ${fmt(winners.length)} คน`;
+        }, firstCard + batch * interval);
+      }
+      later(finishStage, firstCard + (batch - 1) * interval + 850);
+    }
+    return { finish, cancel() {
+      cancelled = true; clearTimers(); reduced.removeEventListener?.('change', reduceMotion);
+      showDialog.classList.remove('result-presenting', 'result-intro'); grid.setAttribute('aria-busy', 'false');
+    } };
+  }
+  function renderResultCards(winners, start, { count = 100, animate = true, more = true, stagger = .055 } = {}) {
     const grid = $('resultGrid'); grid.classList.toggle('few', winners.length <= 3);
     grid.querySelector('.more-results')?.remove();
-    const chunk = winners.slice(start, start + 100);
+    const chunk = winners.slice(start, start + count);
     chunk.forEach((p, index) => {
-      const card = node('article', 'result-card'); card.style.setProperty('--delay', `${Math.min(index, 14) * .055}s`);
+      const card = node('article', animate ? 'result-card' : 'result-card instant-card'); card.style.setProperty('--delay', `${Math.min(index, 3) * stagger}s`);
       const kicker = node('div', 'card-kicker', appearance.theme === 'forest' ? 'LUCKY GIFT FOUND' : 'LUCKY STAR DISCOVERED'); kicker.setAttribute('aria-hidden', 'true'); card.append(kicker);
       card.append(node('div', 'card-id', p.id), node('h3', '', p.name));
       p.details.forEach(d => card.append(node('p', '', `${d.label}: ${d.value}`))); grid.append(card);
     });
-    if (start + chunk.length < winners.length) {
-      const more = node('button', 'button secondary more-results', `แสดงเพิ่ม (${fmt(winners.length - start - chunk.length)} คน)`);
-      more.addEventListener('click', () => renderResultCards(winners, start + chunk.length)); grid.append(more);
+    if (more && start + chunk.length < winners.length) {
+      const button = node('button', 'button secondary more-results', `แสดงเพิ่ม (${fmt(winners.length - start - chunk.length)} คน)`);
+      button.addEventListener('click', () => renderResultCards(winners, start + chunk.length)); grid.append(button);
     }
   }
   function closeShow() {
+    resultPresentation?.cancel(); resultPresentation = null;
     stopFlight(); showing = false; activeShow = null; showDialog.classList.remove('forest-charging', 'forest-evening'); showDialog.close(); refreshVoyage(); render();
   }
-  $('skipButton').addEventListener('click', () => revealFlight());
+  $('skipButton').addEventListener('click', () => revealFlight(true));
   $('closeShowButton').addEventListener('click', closeShow);
   $('replayButton').addEventListener('click', () => { const prize = clone(activeShow.draw.prize); showFlight(demoDraw(prize), true); });
-  showDialog.addEventListener('cancel', event => { event.preventDefault(); if (!$('revealPanel').hidden) closeShow(); else revealFlight(); });
+  showDialog.addEventListener('cancel', event => { event.preventDefault(); if (showDialog.classList.contains('result-presenting') || $('revealPanel').hidden) revealFlight(true); else closeShow(); });
 
   function animateForest(hex, isRevealed, reveal) {
     const canvas = $('warpCanvas');
-    if (!canvas.getContext('2d') || !window.ForestScene?.create) { reveal(); return () => {}; }
+    if (!canvas.getContext('2d') || !window.ForestScene?.create) { reveal(true); return () => {}; }
     const scene = window.ForestScene.create(canvas, { autoStart: false });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) { scene.paint(0); reveal(); return () => scene.destroy(); }
+    if (reduced) { scene.paint(0); reveal(true); return () => scene.destroy(); }
     const effects = window.ForestReveal?.create(canvas, { color: hex, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
     let frameId, stopped = false, phase = -1, previous = performance.now(), revealedAt = null; const start = previous;
     const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['FORAGING ABOVE THE POND','ค้างคาวออกหาอาหารเหนือบ่อน้ำ'],['THE NIGHT CHASE','หิ่งห้อยแตกฝูงหลบค้างคาว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
@@ -454,7 +510,7 @@
   // One continuous canvas journey: orbiting dust -> spiral gate -> light-speed -> constellation.
   function animateUniverse(hex, isRevealed, reveal) {
     const canvas = $('warpCanvas'), ctx = canvas.getContext('2d');
-    if (!ctx || !window.CosmicSpace?.create) { reveal(); return () => {}; }
+    if (!ctx || !window.CosmicSpace?.create) { reveal(true); return () => {}; }
     const universe = window.CosmicSpace.create(canvas, { autoStart: false });
     const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
     const color = alpha => `rgba(${rgb.join(',')},${alpha})`;
