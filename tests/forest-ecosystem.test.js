@@ -5,9 +5,11 @@ const fs=require('node:fs');
 const path=require('node:path');
 const H=require('../forest-habitat.js'),E=require('../forest-ecosystem.js');
 function random(){let seed=73;return()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);}
-function wet(x,y){let inside=false;for(let i=0,j=H.water.length-1;i<H.water.length;j=i++){
-  const a=H.water[i],b=H.water[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
-}return inside;}
+function wet(x,y){return [H.water,[[142,501],[163,505],[177,528],[163,530],[153,514]],[[184,520],[215,520],[234,546],[210,549],[199,533]]].some(polygon=>{
+  let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+    const a=polygon[i],b=polygon[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+  }return inside;
+});}
 function dryFeet(feet){for(const y of [feet.y-feet.depth,feet.y,feet.y+feet.depth])for(let i=0;i<=8;i++)assert.equal(wet(feet.left+(feet.right-feet.left)*i/8,y),false);}
 function rig(width=1280,height=800){const rand=random(),habitat=H.create(width,height,{random:rand}),ecosystem=E.create(habitat,{random:rand,initialDelay:1});
   return {habitat,ecosystem,step(dt=.05){ecosystem.update(dt);habitat.update(dt);}};
@@ -24,7 +26,7 @@ test('fox encounters have an escape, search, retreat and recovery while every an
       if(stats.phase==='chase'){const rabbit=stats.reactions.find(a=>a?.type===1);assert.ok(rabbit.x-stats.fox.x>=114.9);}
     }
     assert.deepEqual([...phases].sort(),['calm','enter','sniff','chase','search','retreat','recover'].sort());
-    assert.equal(hiddenRabbit,true);assert.equal(climbing,true);assert.ok(r.ecosystem.getStats().encounters>=2);assert.ok(calmSteps>6000);
+    assert.equal(hiddenRabbit,true);assert.equal(climbing,r.ecosystem.refuges.tree.visible);assert.ok(r.ecosystem.getStats().encounters>=2);assert.ok(calmSteps>6000);
     assert.equal(r.habitat.actors.length,5);assert.equal(r.habitat.getStats().blockedSteps,0);
     if(r.habitat.getStats().pondVisible)assert.ok(r.habitat.actors.some(a=>a.drinks>0));
   }
@@ -41,7 +43,8 @@ test('zero time freezes an encounter; disabling it releases animals and resumes 
 test('resize cancels the current encounter and keeps shelters inside the new view; shallow crops stay calm',()=>{
   const r=rig();for(let i=0;i<150;i++)r.step();r.habitat.resize(390,844);r.ecosystem.resize();
   assert.equal(r.ecosystem.getStats().active,false);assert.ok(r.habitat.actors.every(a=>!a.reaction));
-  const view=r.habitat.view;for(const shelter of Object.values(r.ecosystem.getStats().refuges)){assert.ok(shelter.x>view.left&&shelter.x<view.right);assert.ok(shelter.y<view.bottom);}
+  const view=r.habitat.view;for(const shelter of Object.values(r.ecosystem.getStats().refuges)){if(shelter.visible===false)continue;assert.ok(shelter.x>view.left&&shelter.x<view.right);assert.ok(shelter.y<view.bottom);}
+  assert.equal(r.ecosystem.refuges.tree.existing,true);assert.equal(r.ecosystem.refuges.tree.visible,false);
   for(let i=0;i<2000;i++){r.step();r.habitat.actors.forEach(a=>dryFeet(r.habitat.feet(a)));}
   r.habitat.resize(4000,800);r.ecosystem.resize();assert.equal(r.ecosystem.getStats().available,false);
   const encounters=r.ecosystem.getStats().encounters;for(let i=0;i<1000;i++)r.step();assert.equal(r.ecosystem.getStats().encounters,encounters);
@@ -52,4 +55,33 @@ test('every fox, alert pose, climbing pose and shelter fits the transparent atla
   const png=fs.readFileSync(path.join(__dirname,'../assets/forest-ecosystem-v1.png')),width=png.readUInt32BE(16),height=png.readUInt32BE(20);assert.equal(png[25],6);
   const frames=[...E.foxFrames,E.reactionFrames.rabbit,E.reactionFrames.deer,...E.reactionFrames.climb,...Object.values(E.propFrames)];assert.equal(frames.length,16);
   for(const [x,y,w,h] of frames)assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
+});
+
+test('background wildlife walk and graze across the back meadow, while the fox grows on approach',()=>{
+  const rand=random(),habitat=H.create(1920,1080,{random:rand}),ecosystem=E.create(habitat,{random:rand,initialDelay:10000});
+  const modes=new Set(),frames=new Set(),initial=ecosystem.distant.map(a=>a.x);
+  assert.equal(ecosystem.distant.length,4);
+  for(let i=0;i<1200;i++){
+    ecosystem.update(.05);habitat.update(.05);
+    for(const a of ecosystem.distant){modes.add(a.mode);frames.add(habitat.frame(a));dryFeet(habitat.feet(a));assert.ok(a.x>=a.minX&&a.x<=a.maxX);assert.ok(a.y<607&&a.opacity<.8);}
+  }
+  assert.ok(modes.has('walk')&&modes.has('drink')&&modes.has('rest'));assert.ok(frames.size>4);
+  assert.ok(ecosystem.distant.some((a,i)=>a.x!==initial[i]));
+  assert.ok(habitat.actorHeight(ecosystem.distant[0])<habitat.actorHeight(habitat.actors[0])*.5);
+  const frozen=ecosystem.getStats().distant;ecosystem.update(10,false);assert.deepEqual(ecosystem.getStats().distant,frozen);
+  const r=rig(1920,1080);let small=false,near=false;
+  for(let i=0;i<200;i++){r.step();const s=r.ecosystem.getStats();if(s.phase==='enter'&&s.elapsed<1)small ||= s.fox.scale<.5&&s.fox.y<600;if(s.phase==='chase')near ||= s.fox.scale===1;}
+  assert.equal(small,true);assert.equal(near,true);
+});
+
+test('squirrels reach an original trunk around both the pond and waterfall, without a detached tree prop',()=>{
+  const r=rig(1920,1080);let usedUpperRoute=false,reachedTrunk=false;
+  assert.equal(r.ecosystem.refuges.tree.existing,true);assert.equal(r.ecosystem.refuges.tree.x,105);
+  for(let i=0;i<700;i++){
+    r.step();for(const a of r.habitat.actors){dryFeet(r.habitat.feet(a));if(a.type!==2||!a.reaction)continue;
+      usedUpperRoute ||= a.y<500&&a.x>300;
+      reachedTrunk ||= a.reaction.kind==='climb'&&Math.abs(a.x-r.ecosystem.refuges.tree.x)<50&&a.reaction.lift>40;
+    }
+  }
+  assert.equal(usedUpperRoute,true);assert.equal(reachedTrunk,true);
 });

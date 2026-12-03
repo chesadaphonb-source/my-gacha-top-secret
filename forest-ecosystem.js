@@ -15,21 +15,36 @@
   const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
   const ease=x=>{const t=clamp(x);return t*t*(3-2*t);};
   const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+  function along(points,progress){
+    const lengths=points.slice(1).map((p,i)=>Math.hypot(p.x-points[i].x,p.y-points[i].y));
+    let distance=lengths.reduce((sum,n)=>sum+n,0)*clamp(progress);
+    for(let i=0;i<lengths.length;i++){if(distance<=lengths[i])return mix(points[i],points[i+1],lengths[i]?distance/lengths[i]:1);distance-=lengths[i];}
+    return {...points.at(-1)};
+  }
   function create(habitat,options={}){
     const random=options.random||Math.random,rand=(a,b)=>a+random()*(b-a);
     let elapsed=0,cooldown=options.initialDelay??rand(14,20),phase='calm',event=null,encounters=0,disposed=false;
-    const fox={x:0,y:0,height:0,alpha:0,direction:1,frame:0},refuges={available:false,bush:null,tree:null};
+    const fox={x:0,y:0,height:0,scale:.35,alpha:0,direction:1,frame:0},refuges={available:false,bush:null,tree:null};
+    const distant=[{type:0,size:.30,band:560},{type:0,size:.36,band:575},{type:1,size:.19,band:587},{type:2,size:.17,band:598}].map((a,i)=>({...a,x:0,y:a.band,rate:.006,direction:i%2?-1:1,walkTime:i*.3,phase:i*1.6,mode:'walk',remaining:rand(7,13),drinkTime:0,opacity:.64+i*.035,pace:rand(6,11)}));
     function layout(){
       const v=habitat.view,span=v.right-v.left,unit=habitat.actorHeight(habitat.actors[1])/.42;
       refuges.available=v.bottom>=760&&span>300;
       refuges.bush={x:v.right-Math.max(65,span*.10),y:Math.min(850,v.bottom-55),height:Math.max(80,unit*.62)};
-      refuges.tree={x:v.left+Math.max(65,span*.12),y:Math.min(805,v.bottom-110),height:Math.max(170,unit*1.35)};
+      // Use the mature trunks in the existing painting instead of adding a separate sapling.
+      const trees=[{x:105,y:480,height:240,face:-1},{x:1607,y:590,height:230,face:1}];
+      const visibleTrees=trees.filter(tree=>tree.x>v.left+10&&tree.x<v.right-10&&tree.y>v.top+80&&tree.y<v.bottom-20);
+      refuges.tree={...(visibleTrees[0]||trees[0]),visible:visibleTrees.length>0,existing:true};
       fox.height=unit*.62;
+      distant.forEach((a,i)=>{
+        const margin=habitat.actorHeight(a)*.8;a.minX=Math.max(450,v.left+margin);a.maxX=Math.min(1515,v.right-margin);
+        a.x=a.minX+(a.maxX-a.minX)*(.12+i*.24);a.y=clamp(a.band,Math.max(550,v.top+40),v.bottom-25);
+        a.visible=a.maxX>a.minX;
+      });
     }
     function dryPoint(actor,p){
-      const v=habitat.view,h=habitat.actorHeight(actor,p.y),radius=h*.62;
-      const bank=Math.max(H.waterRight(p.y-4),H.waterRight(p.y),H.waterRight(p.y+4));
-      return {x:clamp(p.x,Math.max(v.left+h*.6,bank+radius+16),v.right-h*.6),y:clamp(p.y,Math.max(590,v.top+h+8),v.bottom-24)};
+      const v=habitat.view,y=clamp(p.y,Math.max(450,v.top+habitat.actorHeight(actor)+8),v.bottom-24),h=habitat.actorHeight(actor,y),radius=h*.62;
+      const bank=Math.max(H.waterRight(y-4),H.waterRight(y),H.waterRight(y+4));
+      return {x:clamp(p.x,Math.max(v.left+h*.6,bank+radius+16),v.right-h*.6),y};
     }
     function place(actor,p){
       const q=dryPoint(actor,p);
@@ -43,7 +58,7 @@
     }
     function release(entry){
       if(!entry)return;
-      const a=entry.actor;a.reaction=null;a.mode='rest';a.remaining=2;a.route=[];a.thirst=Math.max(8,a.thirst);
+      const a=entry.actor;if(a.y<590)place(a,entry.home);a.reaction=null;a.mode='rest';a.remaining=2;a.route=[];a.thirst=Math.max(8,a.thirst);
     }
     function cancel(){
       if(event){release(event.rabbit);release(event.squirrel);release(event.deer);event=null;cooldown=rand(10,16);}
@@ -54,22 +69,42 @@
       const eligible=a=>['walk','rest'].includes(a.mode)&&!a.reaction;
       const rabbit=habitat.actors.find(a=>a.type===1&&eligible(a)&&a.y>=680&&a.x<bush.x-100&&a.x>v.left+fox.height*.8+130);
       if(!rabbit){cooldown=2.5;return;}
-      const start={x:Math.max(480,v.left+fox.height*.8,rabbit.x-(v.right-v.left)*.48),y:Math.max(615,v.top+fox.height+12)};
-      const squirrel=habitat.actors.filter(a=>a.type===2&&eligible(a)).sort((a,b)=>Math.hypot(a.x-tree.x,a.y-tree.y)-Math.hypot(b.x-tree.x,b.y-tree.y))[0];
+      const start={x:Math.max(480,v.left+fox.height*.8,rabbit.x-(v.right-v.left)*.48),y:Math.max(560,v.top+fox.height+12)};
+      const squirrel=tree.visible?habitat.actors.filter(a=>a.type===2&&eligible(a)).sort((a,b)=>Math.hypot(a.x-tree.x,a.y-tree.y)-Math.hypot(b.x-tree.x,b.y-tree.y))[0]:null;
       const deer=habitat.actors.find(a=>a.type===0&&eligible(a)&&Math.hypot(a.x-start.x,a.y-start.y)<650);
       const stalk={x:Math.max(start.x,rabbit.x-190),y:Math.max(700,rabbit.y-30)};
-      event={start,stalk,stop:{x:bush.x-150,y:bush.y-30},treeBase:{x:tree.x-(squirrel?habitat.actorHeight(squirrel)*.30:0),y:tree.y},rabbit:hold(rabbit,'alert'),squirrel:hold(squirrel,'alert'),deer:hold(deer,'alert')};
+      const treeBase={x:tree.x-(squirrel?habitat.actorHeight(squirrel)*.30*tree.face:0),y:tree.y};
+      const climbRoute=squirrel?(tree.face<0?[{x:squirrel.x,y:squirrel.y},{x:450,y:squirrel.y},{x:450,y:470},{x:treeBase.x,y:470},treeBase]:[{x:squirrel.x,y:squirrel.y},treeBase]):[];
+      event={start,stalk,stop:{x:bush.x-150,y:bush.y-30},treeBase,climbRoute,rabbit:hold(rabbit,'alert'),squirrel:hold(squirrel,'alert'),deer:hold(deer,'alert')};
       fox.x=start.x;fox.y=start.y;fox.alpha=0;fox.direction=1;elapsed=0;phase='enter';encounters++;
     }
     function moveFox(q){if(Math.abs(q.x-fox.x)>.1)fox.direction=q.x<fox.x?-1:1;fox.x=q.x;fox.y=q.y;}
+    function updateDistant(dt){
+      distant.forEach(a=>{
+        if(!a.visible)return;
+        const wary=fox.alpha>0&&Math.hypot(a.x-fox.x,a.y-fox.y)<160;
+        if(wary){a.mode='walk';a.remaining=Math.max(2,a.remaining);a.direction=a.x<fox.x?-1:1;}
+        a.remaining-=dt;
+        if(a.mode==='walk'){
+          a.x=clamp(a.x+a.direction*a.pace*dt*(wary?1.7:1),a.minX,a.maxX);a.walkTime+=dt*.65;
+          if(a.x<=a.minX||a.x>=a.maxX){a.direction*=-1;a.remaining=rand(4,8);}
+          if(a.remaining<=0){a.mode=a.type===0?'drink':'rest';a.drinkTime=0;a.remaining=a.type===0?6:rand(3,6);}
+        }else if(a.mode==='drink'){
+          a.drinkTime=Math.min(6,a.drinkTime+dt);if(a.drinkTime>=6){a.mode='rest';a.remaining=2;}
+        }else if(a.remaining<=0){a.mode='walk';a.remaining=rand(7,13);}
+      });
+    }
     function update(dt,enabled=true){
       if(disposed)return;
-      if(!enabled||!refuges.available){cancel();return;}
+      if(!enabled){cancel();return;}
       if(dt<=0)return;
+      updateDistant(dt);
+      if(!refuges.available){cancel();return;}
       if(!event){cooldown-=dt;if(cooldown<=0)begin();if(!event)return;}
       elapsed+=dt;const t=elapsed,e=event,bush=refuges.bush,tree=refuges.tree,rabbit=e.rabbit.actor;
       phase=t<3.8?'enter':t<5.2?'sniff':t<9.6?'chase':t<12.8?'search':t<17?'retreat':'recover';
       fox.alpha=ease(t/.9)*(1-ease((t-15.5)/1.5));
+      fox.scale=t<3.8?.35+.65*ease(t/3.8):t>=12.8?1-.65*ease((t-12.8)/4.2):1;
       if(t<3.8){moveFox(mix(e.start,e.stalk,ease(t/3.8)));fox.frame=Math.floor(t*5)%4;}
       else if(t<5.2){moveFox(e.stalk);fox.frame=8+Math.floor(t*2)%2;}
       else if(t<9.6){
@@ -81,8 +116,8 @@
       if(t>=9.6&&t<17)rabbit.reaction.alpha=0;
       if(e.squirrel){
         const a=e.squirrel.actor;
-        if(t<4.8){place(a,mix(e.squirrel.home,e.treeBase,ease((t-1.2)/3.6)));a.reaction.kind=t<1.2?'alert':'run';a.reaction.frame=Math.floor(t*11)%4;}
-        else{place(a,e.treeBase);a.direction=1;a.reaction.kind='climb';a.reaction.frame=Math.floor(t*5)%2;a.reaction.lift=ease((t-4.8)/2.4)*tree.height*.55;a.reaction.alpha=1-ease((t-6.2)/1.8);}
+        if(t<4.8){place(a,along(e.climbRoute,ease((t-1.2)/3.6)));a.reaction.kind=t<1.2?'alert':'run';a.reaction.frame=Math.floor(t*11)%4;}
+        else{place(a,e.treeBase);a.direction=tree.face;a.reaction.kind='climb';a.reaction.frame=Math.floor(t*5)%2;a.reaction.lift=ease((t-4.8)/2.4)*tree.height*.55;a.reaction.alpha=1-ease((t-6.2)/1.8);}
       }
       if(e.deer){
         const a=e.deer.actor,target={x:e.deer.home.x+30,y:e.deer.home.y+20};
@@ -92,14 +127,15 @@
       if(t>=17){
         const recover=ease((t-17)/4.2);place(rabbit,mix(bush,e.rabbit.home,recover));rabbit.reaction={kind:'run',alpha:ease((t-17)/.8),lift:0,frame:Math.floor(t*8)%4};
         if(e.squirrel){const a=e.squirrel.actor;a.reaction.alpha=ease((t-17)/.8);a.reaction.lift=(1-ease((t-17)/1.8))*tree.height*.55;
-          if(t>=18.8){a.reaction.kind='run';a.reaction.frame=Math.floor(t*8)%4;place(a,mix(e.treeBase,e.squirrel.home,ease((t-18.8)/2.4)));}}
+          if(t>=18.8){a.reaction.kind='run';a.reaction.frame=Math.floor(t*8)%4;place(a,along(e.climbRoute,1-ease((t-18.8)/2.4)));}}
         if(e.deer){place(e.deer.actor,mix({x:e.deer.home.x+30,y:e.deer.home.y+20},e.deer.home,recover));e.deer.actor.reaction.kind='run';}
       }
       if(t>=21.2){release(e.rabbit);release(e.squirrel);release(e.deer);event=null;fox.alpha=0;phase='calm';elapsed=0;cooldown=rand(40,60);}
     }
     layout();
-    return {fox,refuges,update,cancel,resize(){cancel();layout();},destroy(){cancel();disposed=true;},
+    return {fox,refuges,distant,update,cancel,resize(){cancel();layout();},destroy(){cancel();disposed=true;},
       getStats:()=>({phase,elapsed,cooldown,encounters,active:!!event,available:refuges.available,fox:{...fox},refuges:{bush:{...refuges.bush},tree:{...refuges.tree}},
+        distant:distant.map(a=>({type:a.type,x:a.x,y:a.y,size:a.size,mode:a.mode,frame:habitat.frame(a),visible:a.visible})),
         reactions:habitat.actors.map(a=>a.reaction?{type:a.type,x:a.x,y:a.y,...a.reaction}:null)})};
   }
   return {create,foxFrames:FOX,reactionFrames:REACTIONS,propFrames:PROPS};

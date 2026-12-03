@@ -27,7 +27,7 @@ test('forest animals use different walk frames, rest and turn while remaining in
 test('boulders and transparent foreground render over animals, while distant animals receive softer shading',()=>{
  const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false});r.calls.length=0;scene.paint(0);
  const animals=r.calls.map((call,index)=>({...call,index})).filter(call=>call.src.includes('animals'));
- assert.equal(animals.length,5);assert.ok(animals[0].alpha<animals.at(-1).alpha);assert.notEqual(animals[0].filter,animals.at(-1).filter);
+ assert.equal(animals.length,9);assert.ok(animals[0].alpha<animals.at(-1).alpha);assert.notEqual(animals[0].filter,animals.at(-1).filter);
  const rocks=r.calls.map((call,index)=>({...call,index})).filter(call=>call.src.includes('clearing')&&call.args.length===8&&call.args[2]===1672);
  assert.equal(rocks.length,2);assert.ok(rocks.every(rock=>rock.index>animals.at(-1).index));
  const front=r.calls.map((call,index)=>({...call,index})).filter(call=>call.src.includes('foreground'));
@@ -81,13 +81,15 @@ test('reveal layer hooks place distant lights behind wildlife and midground bats
  assert.ok(far<firstAnimal&&firstAnimal<mid&&mid<foreground);assert.ok(scene.getStats().renderOrder.includes('emission-grass-0'));scene.destroy();
 });
 
-test('ecological encounters render fox frames and layer animals between tree trunk, canopy and hiding bush',()=>{
+test('ecological encounters use original tree trunks and keep a layered hiding bush',()=>{
  const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false,encounterDelay:.1});
  for(let i=0;i<150;i++)scene.paint(.05);assert.equal(scene.getStats().ecosystem.active,true);
  r.calls.length=0;scene.paint(.05);
  assert.ok(r.calls.some(call=>call.src.includes('forest-ecosystem')&&call.args[1]<627));
  const order=scene.getStats().renderOrder;
- assert.ok(order.indexOf('refuge-tree')<order.indexOf('refuge-canopy'));assert.ok(order.indexOf('refuge-canopy')<order.indexOf('refuge-bush'));
+ assert.ok(!order.includes('refuge-tree')&&!order.includes('refuge-canopy'));assert.ok(order.includes('refuge-bush'));
+ assert.ok(!r.calls.some(call=>call.src.includes('forest-ecosystem')&&call.args[0]===968&&call.args[1]===636));
+ assert.equal(scene.getStats().ecosystem.refuges.tree.existing,true);
  const frozen=scene.getStats().ecosystem;scene.paint(0);assert.deepEqual(scene.getStats().ecosystem,frozen);
  scene.paint(.05,{ritual:true,night:1});assert.equal(scene.getStats().ecosystem.active,false);assert.ok(scene.getStats().postures.every(p=>p.posture==='sleep'));
  scene.destroy();assert.equal(r.countListeners(),0);

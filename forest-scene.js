@@ -141,7 +141,7 @@
       ctx.restore();
     }
     function paintAnimal(actor){
-      const reaction=actor.reaction,visible=reaction?.alpha??1;if(visible<=0)return;
+      const reaction=actor.reaction,visible=(reaction?.alpha??1)*(actor.opacity??1);if(visible<=0)return;
       const index=reaction?.kind==='run'?reaction.frame:habitat.frame(actor),drinking=index>=4,frames=drinking?Habitat.drinkingFrames[actor.type]:FRAMES[actor.type],frameIndex=drinking?index-4:index;
       const image=drinking?drinkingAtlas:atlas,frame=frames[frameIndex],bodyHeight=habitat.actorHeight(actor),depth=Habitat.depthAt(actor.y);
       const scale=bodyHeight/(drinking?frames[0][3]:Math.max(...frames.map(f=>f[3])));
@@ -172,33 +172,32 @@
         const frames=SLEEP_FRAMES[actor.type],pose=Math.min(2,actor.sleepProgress*2),first=Math.floor(pose),blend=pose-first,scale=bodyHeight/frames[0][3];
         const breath=1+Math.sin(time*1.6+actor.phase)*.012*actor.sleepProgress;
         const drawPose=(i,alpha)=>{if(alpha<=0)return;const f=frames[i],anchor=(i+.5)*sleepAtlas.naturalWidth/3;
-          ctx.save();ctx.translate(x,baseline);ctx.scale(actor.direction,breath);ctx.globalAlpha=alpha*(.90+depth*.10)*Math.min(1,actor.sleepProgress/.15);ctx.filter=`saturate(${.82+depth*.16-moonlightBlend*.2}) brightness(${(.86+depth*.08)*(1-moonlightBlend*.22)})`;
+          ctx.save();ctx.translate(x,baseline);ctx.scale(actor.direction,breath);ctx.globalAlpha=visible*alpha*(.90+depth*.10)*Math.min(1,actor.sleepProgress/.15);ctx.filter=`saturate(${.82+depth*.16-moonlightBlend*.2}) brightness(${(.86+depth*.08)*(1-moonlightBlend*.22)})`;
           ctx.drawImage(sleepAtlas,f[0],f[1],f[2],f[3],(f[0]-anchor)*scale,-f[3]*scale,f[2]*scale,f[3]*scale);ctx.restore();};
         drawPose(first,1-blend);if(first<2)drawPose(first+1,blend);
       }
       // Fine blades overlap the soles without hiding the drinking pose.
       paintGrass({x,y:baseline+2,width:bodyHeight*.65,height:Math.min(5,bodyHeight*.04)});
     }
-    function paintRefuge(kind,front=false){
-      const prop=ecosystem.refuges[kind],f=Ecosystem.propFrames[kind],s=prop.height/f[3];
-      const crop=front?Math.round(f[3]*.58):f[3],anchor=kind==='tree'?1072:f[0]+f[2]/2;
+    function paintRefuge(){
+      const prop=ecosystem.refuges.bush,f=Ecosystem.propFrames.bush,s=prop.height/f[3],anchor=f[0]+f[2]/2;
       ctx.save();ctx.filter=`saturate(${1-moonlightBlend*.25}) brightness(${1-moonlightBlend*.4})`;
-      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],crop,prop.x+(f[0]-anchor)*s,prop.y-prop.height,f[2]*s,crop*s);ctx.restore();
+      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],prop.x+(f[0]-anchor)*s,prop.y-prop.height,f[2]*s,f[3]*s);ctx.restore();
     }
     function paintFox(){
       const fox=ecosystem.fox;if(fox.alpha<=0)return;
-      const f=Ecosystem.foxFrames[fox.frame],s=fox.height/205;
+      const f=Ecosystem.foxFrames[fox.frame],height=fox.height*fox.scale,s=height/205;
       ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(1,.14);
-      const shadow=ctx.createRadialGradient(0,0,0,0,0,fox.height*.6);shadow.addColorStop(0,'rgba(32,57,26,.25)');shadow.addColorStop(1,'rgba(32,57,26,0)');ctx.fillStyle=shadow;ctx.fillRect(-fox.height*.6,-fox.height*.6,fox.height*1.2,fox.height*1.2);ctx.restore();
+      const shadow=ctx.createRadialGradient(0,0,0,0,0,height*.6);shadow.addColorStop(0,'rgba(32,57,26,.25)');shadow.addColorStop(1,'rgba(32,57,26,0)');ctx.fillStyle=shadow;ctx.fillRect(-height*.6,-height*.6,height*1.2,height*1.2);ctx.restore();
       ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(fox.direction,1);
       ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
     }
     function paintGroundLayers(emissions=[]){
       const queue=actors.map((actor,i)=>({depth:actor.y,id:`animal-${i}`,draw:()=>paintAnimal(actor)}));
+      (ecosystem?.distant||[]).forEach((actor,i)=>{if(actor.visible)queue.push({depth:actor.y,id:`distant-animal-${i}`,draw:()=>paintAnimal(actor)});});
       if(ecosystem?.refuges.available&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth){
-        const {tree,bush}=ecosystem.refuges;
-        queue.push({depth:tree.y-3,id:'refuge-tree',draw:()=>paintRefuge('tree')},{depth:tree.y+3,id:'refuge-canopy',draw:()=>paintRefuge('tree',true)},
-          {depth:bush.y+3,id:'refuge-bush',draw:()=>paintRefuge('bush')},{depth:ecosystem.fox.y,id:'fox',draw:paintFox});
+        const {bush}=ecosystem.refuges;
+        queue.push({depth:bush.y+3,id:'refuge-bush',draw:paintRefuge},{depth:ecosystem.fox.y,id:'fox',draw:paintFox});
       }
       ROCKS.forEach(rock=>queue.push({depth:rock.depth,id:rock.id,draw:()=>paintRock(rock)}));
       GRASS.forEach((patch,i)=>queue.push({depth:patch.y,id:`grass-${i}`,draw:()=>paintGrass(patch)}));
@@ -229,6 +228,7 @@
       nightImage=settings.nightBackdrop?.complete&&settings.nightBackdrop.naturalWidth?settings.nightBackdrop:null;
       moonlightBlend=nightImage?Math.max(0,Math.min(1,Number(settings.moonlight)||0)):0;
       actors.forEach((actor,i)=>{actor.sleepProgress=Math.max(0,Math.min(1,(nightBlend-.10-i*.035)/.50));});
+      (ecosystem?.distant||[]).forEach((actor,i)=>{actor.sleepProgress=Math.max(0,Math.min(1,(nightBlend-.08-i*.025)/.50));});
       time += dt;
       const follow=1-Math.exp(-dt*4);camera.x+=(camera.targetX-camera.x)*follow;camera.y+=(camera.targetY-camera.y)*follow;
       if (background?.complete && background.naturalWidth) {
