@@ -122,7 +122,7 @@
     function frame(actor){return actor.mode==='drink'?4+drinkingPose(actor.drinkTime):['walk','approach','leave'].includes(actor.mode)?Math.floor(actor.walkTime*SPECIES[actor.type].fps)%4:0;}
     resize(width,height);
     return {actors,actorHeight,feet,frame,get view(){return view;},resize(w,h){width=w;height=h;resize(w,h);},
-      update(dt,allowDrink=true){if(dt<=0)return;actors.forEach(actor=>updateActor(actor,dt,allowDrink));},
+      update(dt,allowDrink=true){if(dt<=0)return;actors.forEach(actor=>{if(!actor.reaction)updateActor(actor,dt,allowDrink);});},
       getStats:()=>({pondVisible:pondVisible(),blockedSteps,actors:actors.map(a=>({type:a.type,species:SPECIES[a.type].name,x:a.x/WIDTH,y:a.y/HEIGHT,mode:a.mode,direction:a.direction,frame:frame(a),turns:a.turns,drinks:a.drinks,feet:feet(a),contact:a.mode==='drink'?{...a.contact}:null}))})};
   }
   return {create,cover,depthAt,perspective,water:WATER,width:WIDTH,height:HEIGHT,species:SPECIES,drinkingFrames:DRINK_FRAMES,feetAreDry,waterRight};

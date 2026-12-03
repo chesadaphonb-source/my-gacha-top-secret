@@ -7,6 +7,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const Habitat = typeof module === 'object' && module.exports ? require('./forest-habitat.js') : root.ForestHabitat;
+  const Ecosystem = typeof module === 'object' && module.exports ? require('./forest-ecosystem.js') : root.ForestEcosystem;
   // Measured alpha bounds of each sprite. Rows need not be perfectly spaced by the image generator.
   const FRAMES = [
     [[20,17,323,325],[420,17,285,325],[746,17,318,326],[1145,17,284,325]],
@@ -35,6 +36,7 @@
     let nightBlend=0,nightImage=null,moonlightBlend=0;
     let lastSettings={};
     const habitat=Habitat.create(width,height,{random});
+    const ecosystem=options.ecosystem===false?null:Ecosystem?.create(habitat,{random,initialDelay:options.encounterDelay});
     const imageHandlers = [], actors = habitat.actors, flies = [], leaves = [], mist = [];
     function load(src) {
       const cache=options.assets||env.WishAssets;
@@ -51,11 +53,13 @@
     }
     const background = load('assets/forest-clearing-v1.png'), atlas = load('assets/forest-animals-v2.png'), drinkingAtlas = load('assets/forest-drinking-v1.png'), foreground = load('assets/forest-foreground-v1.png');
     const sleepAtlas=load('assets/forest-sleep-v1.png');
+    const ecologyAtlas=load('assets/forest-ecosystem-v1.png');
     function resize() {
       width = Math.max(1, env.innerWidth || 1280); height = Math.max(1, env.innerHeight || 720);
       const dpr = Math.min(env.devicePixelRatio || 1, width < 700 ? 1.5 : 2);
       canvas.width = Math.round(width*dpr); canvas.height = Math.round(height*dpr); ctx.setTransform(dpr,0,0,dpr,0,0);
       habitat.resize(width,height);
+      ecosystem?.resize();
       if (!running) paint(0,lastSettings);
     }
     for (let i=0;i<(env.innerWidth<700?24:45);i++) flies.push({ x:random(), y:.42+random()*.52, phase:random()*TAU, size:rand(.7,1.9) });
@@ -137,22 +141,30 @@
       ctx.restore();
     }
     function paintAnimal(actor){
-      const index=habitat.frame(actor),drinking=index>=4,frames=drinking?Habitat.drinkingFrames[actor.type]:FRAMES[actor.type],frameIndex=drinking?index-4:index;
+      const reaction=actor.reaction,visible=reaction?.alpha??1;if(visible<=0)return;
+      const index=reaction?.kind==='run'?reaction.frame:habitat.frame(actor),drinking=index>=4,frames=drinking?Habitat.drinkingFrames[actor.type]:FRAMES[actor.type],frameIndex=drinking?index-4:index;
       const image=drinking?drinkingAtlas:atlas,frame=frames[frameIndex],bodyHeight=habitat.actorHeight(actor),depth=Habitat.depthAt(actor.y);
       const scale=bodyHeight/(drinking?frames[0][3]:Math.max(...frames.map(f=>f[3])));
       const w=frame[2]*scale,h=frame[3]*scale,x=actor.x,baseline=actor.y;
       const asleep=actor.sleepProgress>0&&sleepAtlas?.complete&&sleepAtlas.naturalWidth;
-      const walking=!asleep&&['walk','approach','leave'].includes(actor.mode);
+      const walking=!asleep&&(reaction?.kind==='run'||['walk','approach','leave'].includes(actor.mode));
       const bob=walking?(actor.type===1?[0,-.8,-4.5,0][frameIndex]*bodyHeight*.015:Math.sin(actor.walkTime*SPECIES[actor.type].fps*Math.PI)*Math.min(2,bodyHeight*.01)):drinking?0:Math.sin(time*1.7+actor.phase)*.6;
       // A broad soft shadow and a small contact shadow anchor the feet to the grass.
       ctx.save();ctx.translate(x,baseline+1);ctx.scale(1,.14);
       const radius=bodyHeight*.47,shadow=ctx.createRadialGradient(0,0,0,0,0,radius);
-      shadow.addColorStop(0,`rgba(32,57,26,${.19+depth*.08})`);shadow.addColorStop(.5,'rgba(32,57,26,.10)');shadow.addColorStop(1,'rgba(32,57,26,0)');
+      shadow.addColorStop(0,`rgba(32,57,26,${(.19+depth*.08)*visible})`);shadow.addColorStop(.5,`rgba(32,57,26,${.10*visible})`);shadow.addColorStop(1,'rgba(32,57,26,0)');
       ctx.fillStyle=shadow;ctx.fillRect(-radius,-radius,radius*2,radius*2);ctx.restore();
-      ctx.save();ctx.globalAlpha=.12+depth*.08;ctx.fillStyle='#304c29';ctx.beginPath();ctx.ellipse(x,baseline+1,bodyHeight*.23,Math.max(1.3,bodyHeight*.014),0,0,TAU);ctx.fill();ctx.restore();
-      if(image?.complete&&image.naturalWidth&&(!asleep||actor.sleepProgress<.15)){
-        ctx.save();ctx.translate(x,baseline+bob);ctx.scale(actor.direction,1);
-        ctx.globalAlpha=(.90+depth*.10)*(asleep?Math.max(0,1-actor.sleepProgress/.15):1);ctx.filter=`saturate(${.84+depth*.16}) contrast(${.96+depth*.04}) blur(${(1-depth)*.20}px)`;
+      ctx.save();ctx.globalAlpha=(.12+depth*.08)*visible;ctx.fillStyle='#304c29';ctx.beginPath();ctx.ellipse(x,baseline+1,bodyHeight*.23,Math.max(1.3,bodyHeight*.014),0,0,TAU);ctx.fill();ctx.restore();
+      const special=reaction&&reaction.kind!=='run'&&!asleep&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth;
+      if(special){
+        const f=reaction.kind==='climb'?Ecosystem.reactionFrames.climb[reaction.frame%2]:actor.type===0?Ecosystem.reactionFrames.deer:actor.type===1?Ecosystem.reactionFrames.rabbit:Ecosystem.reactionFrames.climb[0];
+        const size=bodyHeight*(actor.type===1?1.12:1),s=size/f[3];
+        ctx.save();ctx.translate(x,baseline-(reaction.lift||0));ctx.scale(actor.direction,1);ctx.globalAlpha=visible;
+        ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
+      }
+      if(!special&&image?.complete&&image.naturalWidth&&(!asleep||actor.sleepProgress<.15)){
+        ctx.save();ctx.translate(x,baseline+bob-(reaction?.lift||0));ctx.scale(actor.direction,1);
+        ctx.globalAlpha=visible*(.90+depth*.10)*(asleep?Math.max(0,1-actor.sleepProgress/.15):1);ctx.filter=`saturate(${.84+depth*.16}) contrast(${.96+depth*.04}) blur(${(1-depth)*.20}px)`;
         const anchor=(frameIndex%4+.5)*image.naturalWidth/4;
         ctx.drawImage(image,frame[0],frame[1],frame[2],frame[3],(frame[0]-anchor)*scale,-h,w,h);ctx.restore();
       }
@@ -167,8 +179,27 @@
       // Fine blades overlap the soles without hiding the drinking pose.
       paintGrass({x,y:baseline+2,width:bodyHeight*.65,height:Math.min(5,bodyHeight*.04)});
     }
+    function paintRefuge(kind,front=false){
+      const prop=ecosystem.refuges[kind],f=Ecosystem.propFrames[kind],s=prop.height/f[3];
+      const crop=front?Math.round(f[3]*.58):f[3],anchor=kind==='tree'?1072:f[0]+f[2]/2;
+      ctx.save();ctx.filter=`saturate(${1-moonlightBlend*.25}) brightness(${1-moonlightBlend*.4})`;
+      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],crop,prop.x+(f[0]-anchor)*s,prop.y-prop.height,f[2]*s,crop*s);ctx.restore();
+    }
+    function paintFox(){
+      const fox=ecosystem.fox;if(fox.alpha<=0)return;
+      const f=Ecosystem.foxFrames[fox.frame],s=fox.height/205;
+      ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(1,.14);
+      const shadow=ctx.createRadialGradient(0,0,0,0,0,fox.height*.6);shadow.addColorStop(0,'rgba(32,57,26,.25)');shadow.addColorStop(1,'rgba(32,57,26,0)');ctx.fillStyle=shadow;ctx.fillRect(-fox.height*.6,-fox.height*.6,fox.height*1.2,fox.height*1.2);ctx.restore();
+      ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(fox.direction,1);
+      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
+    }
     function paintGroundLayers(emissions=[]){
       const queue=actors.map((actor,i)=>({depth:actor.y,id:`animal-${i}`,draw:()=>paintAnimal(actor)}));
+      if(ecosystem?.refuges.available&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth){
+        const {tree,bush}=ecosystem.refuges;
+        queue.push({depth:tree.y-3,id:'refuge-tree',draw:()=>paintRefuge('tree')},{depth:tree.y+3,id:'refuge-canopy',draw:()=>paintRefuge('tree',true)},
+          {depth:bush.y+3,id:'refuge-bush',draw:()=>paintRefuge('bush')},{depth:ecosystem.fox.y,id:'fox',draw:paintFox});
+      }
       ROCKS.forEach(rock=>queue.push({depth:rock.depth,id:rock.id,draw:()=>paintRock(rock)}));
       GRASS.forEach((patch,i)=>queue.push({depth:patch.y,id:`grass-${i}`,draw:()=>paintGrass(patch)}));
       emissions.forEach((patch,i)=>queue.push({depth:patch.y,id:`emission-grass-${i}`,draw:()=>paintGrass(patch)}));
@@ -214,6 +245,7 @@
       for(let i=0;i<3;i++){ const x=((time*.007+i*.31)%1)*width,y=height*(.2+i*.035)+Math.sin(time*.6+i)*5,wing=Math.sin(time*4+i)*3;
         ctx.beginPath();ctx.moveTo(x-5,y-wing);ctx.quadraticCurveTo(x-2,y-3,x,y);ctx.quadraticCurveTo(x+2,y-3,x+5,y-wing);ctx.strokeStyle='#3a594e7a';ctx.lineWidth=1;ctx.stroke(); }
       ctx.restore();settings.layers?.far?.();
+      ecosystem?.update(dt,!reduced&&!settings.ritual&&nightBlend<=.10&&!!(ecologyAtlas?.complete&&ecologyAtlas.naturalWidth));
       if(nightBlend<=.10)habitat.update(dt,!!(drinkingAtlas?.complete&&drinkingAtlas.naturalWidth));
       paintGroundLayers(settings.emissions||[]);paintLeaves(1);settings.layers?.mid?.();paintForeground();paintLeaves(2);
       ctx.save();ctx.globalAlpha=1-nightBlend;
@@ -240,8 +272,8 @@
     function leave(){camera.targetX=0;camera.targetY=0;}
     env.addEventListener('resize',resize);env.addEventListener('pointermove',pointer);env.addEventListener('pointerleave',leave);media?.addEventListener?.('change',motion);resize();if(options.autoStart!==false)start();
     return {available:true,start,pause,paint,setSpeed(value){speed=Math.max(.5,Math.min(1.5,Number(value)||1));},
-      getStats:()=>({running,reduced,animals:actors.length,fireflies:flies.length,time,loaded:!!(background?.complete&&background?.naturalWidth&&atlas?.complete&&atlas?.naturalWidth&&drinkingAtlas?.complete&&drinkingAtlas?.naturalWidth&&foreground?.complete&&foreground?.naturalWidth&&sleepAtlas?.complete&&sleepAtlas?.naturalWidth),renderOrder:[...renderOrder],parallax:{x:camera.x,y:camera.y},...habitat.getStats(),postures:actors.map(a=>({sleepProgress:a.sleepProgress||0,posture:a.sleepProgress>=1?'sleep':a.sleepProgress>0?'settling':'awake'}))}),
-      destroy(){if(disposed)return;pause();disposed=true;lastSettings={};env.removeEventListener('resize',resize);env.removeEventListener('pointermove',pointer);env.removeEventListener('pointerleave',leave);media?.removeEventListener?.('change',motion);imageHandlers.forEach(image=>{image.onload=null;image.onerror=null;});ctx.clearRect(0,0,width,height);}
+      getStats:()=>({running,reduced,animals:actors.length,fireflies:flies.length,time,loaded:!!(background?.complete&&background?.naturalWidth&&atlas?.complete&&atlas?.naturalWidth&&drinkingAtlas?.complete&&drinkingAtlas?.naturalWidth&&foreground?.complete&&foreground?.naturalWidth&&sleepAtlas?.complete&&sleepAtlas?.naturalWidth),ecosystem:ecosystem?.getStats(),renderOrder:[...renderOrder],parallax:{x:camera.x,y:camera.y},...habitat.getStats(),postures:actors.map(a=>({sleepProgress:a.sleepProgress||0,posture:a.sleepProgress>=1?'sleep':a.sleepProgress>0?'settling':'awake'}))}),
+      destroy(){if(disposed)return;pause();disposed=true;ecosystem?.destroy();lastSettings={};env.removeEventListener('resize',resize);env.removeEventListener('pointermove',pointer);env.removeEventListener('pointerleave',leave);media?.removeEventListener?.('change',motion);imageHandlers.forEach(image=>{image.onload=null;image.onerror=null;});ctx.clearRect(0,0,width,height);}
     };
   }
   return {create,frames:FRAMES,sleepFrames:SLEEP_FRAMES};

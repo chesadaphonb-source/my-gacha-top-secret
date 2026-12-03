@@ -21,7 +21,7 @@ test('forest animals use different walk frames, rest and turn while remaining in
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false}),seenFrames=new Set(),modes=new Set(),speciesFrames=new Map();
  for(let i=0;i<6000;i++){scene.paint(.05);for(const a of scene.getStats().actors){seenFrames.add(a.frame);if(!speciesFrames.has(a.species))speciesFrames.set(a.species,new Set());speciesFrames.get(a.species).add(a.frame);modes.add(a.mode);assert.ok(a.x>=0&&a.x<=1)}}
  assert.deepEqual([...speciesFrames.keys()],['deer','rabbit','squirrel']);for(const frames of speciesFrames.values())assert.equal(frames.size,12);
- const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,5);assert.ok(r.draws>10000);scene.destroy();
+ const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,6);assert.ok(r.draws>10000);scene.destroy();
 });
 
 test('boulders and transparent foreground render over animals, while distant animals receive softer shading',()=>{
@@ -79,6 +79,27 @@ test('reveal layer hooks place distant lights behind wildlife and midground bats
  scene.paint(0,{night:1,ritual:true,emissions:[{x:600,y:750,width:40,height:8}],layers:{far:()=>r.calls.push({src:'far-pass'}),mid:()=>r.calls.push({src:'mid-pass'})}});
  const far=r.calls.findIndex(call=>call.src==='far-pass'),mid=r.calls.findIndex(call=>call.src==='mid-pass'),firstAnimal=r.calls.findIndex(call=>call.src.includes('forest-sleep')),foreground=r.calls.findIndex(call=>call.src.includes('foreground'));
  assert.ok(far<firstAnimal&&firstAnimal<mid&&mid<foreground);assert.ok(scene.getStats().renderOrder.includes('emission-grass-0'));scene.destroy();
+});
+
+test('ecological encounters render fox frames and layer animals between tree trunk, canopy and hiding bush',()=>{
+ const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false,encounterDelay:.1});
+ for(let i=0;i<150;i++)scene.paint(.05);assert.equal(scene.getStats().ecosystem.active,true);
+ r.calls.length=0;scene.paint(.05);
+ assert.ok(r.calls.some(call=>call.src.includes('forest-ecosystem')&&call.args[1]<627));
+ const order=scene.getStats().renderOrder;
+ assert.ok(order.indexOf('refuge-tree')<order.indexOf('refuge-canopy'));assert.ok(order.indexOf('refuge-canopy')<order.indexOf('refuge-bush'));
+ const frozen=scene.getStats().ecosystem;scene.paint(0);assert.deepEqual(scene.getStats().ecosystem,frozen);
+ scene.paint(.05,{ritual:true,night:1});assert.equal(scene.getStats().ecosystem.active,false);assert.ok(scene.getStats().postures.every(p=>p.posture==='sleep'));
+ scene.destroy();assert.equal(r.countListeners(),0);
+});
+
+test('missing encounter art and reduced motion prevent new chases without stopping the ordinary meadow',()=>{
+ const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false,encounterDelay:.1});
+ const art=r.images.find(image=>image.src.includes('forest-ecosystem'));art.complete=false;
+ for(let i=0;i<200;i++)scene.paint(.05);assert.equal(scene.getStats().ecosystem.encounters,0);assert.ok(scene.getStats().time>0);
+ art.complete=true;for(let i=0;i<100;i++)scene.paint(.05);assert.ok(scene.getStats().ecosystem.encounters>0);
+ r.motion(true);assert.equal(scene.getStats().ecosystem.active,false);const encounters=scene.getStats().ecosystem.encounters;
+ for(let i=0;i<200;i++)scene.paint(.05);assert.equal(scene.getStats().ecosystem.encounters,encounters);scene.destroy();
 });
 test('pausing and resuming the forest freezes actors without a time jump',()=>{
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});r.frame(0);r.frame(40);scene.pause();const time=scene.getStats().time;r.frame(100000);assert.equal(scene.getStats().time,time);assert.equal(r.callbacks.size,0);scene.start();r.frame(100000);assert.equal(scene.getStats().time,time);r.frame(100040);assert.ok(scene.getStats().time-time<.1);scene.destroy();
