@@ -1,0 +1,7 @@
+{
+  "tool": "built-in image_gen",
+  "reference": "forest-animals-v2.png",
+  "output": "forest-flee-v1.png",
+  "layout": "5 columns by 3 rows; deer, rabbit, squirrel",
+  "prompt": "Create a production transparent sprite atlas for a painterly woodland animation, matching the exact cute spotted antlered deer, cream rabbit and orange bushy-tailed squirrel identities in the reference. 5 COLUMNS by 3 ROWS, exactly fifteen separate full-body sprites, equal size grid cells, generous transparent padding, no text, no scenery, no shadows or ground. Row 1: the same deer in FIVE genuinely distinct sequential fast bounding escape poses: push-off crouch, hindleg extension, airborne legs tucked, forward reaching landing, compressed landing. Row 2: the same rabbit in FIVE sequential hopping escape poses. Row 3: same squirrel in FIVE sequential scamper poses with flowing raised tail. All animals face RIGHT in pure side view. Each animal is identical scale and consistent center of torso across its row; feet sit near same baseline, airborne poses naturally higher. Clear anatomically plausible different leg configurations, expressive alert ears. Warm hand-painted storybook fur, soft detailed edges, consistent golden daylight. Absolutely true transparent alpha behind and between every sprite, no colored backgrounds, no red/yellow artifacts. Wide landscape sprite sheet 5:3 layout."
+}

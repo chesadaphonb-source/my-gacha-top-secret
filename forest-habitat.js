@@ -122,6 +122,12 @@
     function frame(actor){return actor.mode==='drink'?4+drinkingPose(actor.drinkTime):['walk','approach','leave'].includes(actor.mode)?Math.floor(actor.walkTime*SPECIES[actor.type].fps)%4:0;}
     resize(width,height);
     return {actors,actorHeight,feet,frame,get view(){return view;},resize(w,h){width=w;height=h;resize(w,h);},
+      interrupt(actor){
+        // A startled drinker must release the shared bank and step onto dry walking footing.
+        if(occupant===actor)occupant=null;
+        actor.mode='rest';actor.remaining=2;actor.route=[];actor.drinkTime=0;actor.thirst=Math.max(8,actor.thirst||0);
+        actor.x=clamp(actor.x,dryMinimum(actor,actor.y),view.right-actorHeight(actor)*.55);
+      },
       update(dt,allowDrink=true){if(dt<=0)return;actors.forEach(actor=>{if(!actor.reaction)updateActor(actor,dt,allowDrink);});},
       getStats:()=>({pondVisible:pondVisible(),blockedSteps,actors:actors.map(a=>({type:a.type,species:SPECIES[a.type].name,x:a.x/WIDTH,y:a.y/HEIGHT,mode:a.mode,direction:a.direction,frame:frame(a),turns:a.turns,drinks:a.drinks,feet:feet(a),contact:a.mode==='drink'?{...a.contact}:null}))})};
   }

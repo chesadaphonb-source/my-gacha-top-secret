@@ -70,7 +70,7 @@ test('pause, reduced motion and hidden tabs stop pilot motion together with the 
   const elements = new Map(); let cssPaused = false, stops = 0, starts = 0, reduced = false;
   const context = {
     ambientScene: { available: true, getStats: () => ({ reduced }), start() { starts++; }, pause() { stops++; } },
-    voyagePaused: false, showing: false,
+    voyagePaused: false, showing: false, refreshHuntControls() {},
     document: { hidden: false, body: { classList: { toggle(name, value) { assert.equal(name, 'motion-paused'); cssPaused = value; } } } },
     $: id => { if (!elements.has(id)) elements.set(id, { setAttribute() {} }); return elements.get(id); }
   };

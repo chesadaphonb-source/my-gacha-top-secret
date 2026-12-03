@@ -16,6 +16,15 @@
   try { if (Appearance) appearance = Appearance.load(window.localStorage); } catch { /* In-memory settings remain available. */ }
   let ambientScene, voyagePaused = appearance.paused, scenicView = false, fastCruise = appearance.speed > 1.25;
   let managementOpener;
+  function refreshHuntControls() {
+    const stats = ambientScene?.getStats(), forest = appearance.theme === 'forest';
+    const active = !!stats?.ecosystem?.active;
+    const disabled = !scenicView || voyagePaused || showing || document.hidden || !stats?.huntReady;
+    $('huntControls').hidden = !forest;
+    $('startHuntButton').disabled = disabled || active || !stats?.ecosystem?.available;
+    $('endHuntButton').disabled = disabled || !active || stats?.ecosystem?.phase === 'recover';
+    $('huntHint').textContent = active ? 'จิ้งจอกอยู่ในลานป่า · สัตว์จะกลับเมื่อปลอดภัย' : 'อัตโนมัติทุก 10 นาที · กดเริ่มเพื่อชมทันที';
+  }
   function refreshVoyage() {
     const reduced = ambientScene?.getStats().reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
     const unavailable = !ambientScene?.available;
@@ -31,6 +40,7 @@
     $('motionEnabled').checked = !voyagePaused;
     $('motionEnabled').disabled = !!reduced;
     $('sceneSpeed').disabled = !!reduced;
+    refreshHuntControls();
     $('motionSettingHint').textContent = reduced ? 'ระบบของคุณตั้งค่าให้ลดการเคลื่อนไหว จึงแสดงฉากนิ่ง' : 'เว็บจำธีมและการตั้งค่าบนเครื่องนี้ให้อัตโนมัติ';
   }
   function setScenicView(value) {
@@ -43,6 +53,7 @@
   function setScenicControls(open) {
     const expanded = scenicView && open;
     $('voyageControls').hidden = !expanded;
+    refreshHuntControls();
     $('scenicMenuButton').setAttribute('aria-expanded', String(expanded));
     const label = expanded ? 'ซ่อนเครื่องมือชมฉาก' : 'เปิดเครื่องมือชมฉาก';
     $('scenicMenuButton').setAttribute('aria-label', label); $('scenicMenuButton').title = label;
@@ -78,7 +89,9 @@
     const previous = ambientScene; ambientScene = null;
     try {
       const factories = { forest: window.ForestScene, space: window.CosmicSpace };
+      const onHuntChange = () => refreshHuntControls();
       const options = { cockpit: false, onAssetError: () => toast('ภาพฉากโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) };
+      options.onHuntChange = onHuntChange;
       if (Appearance) ambientScene = Appearance.replaceScene(previous, appearance.theme, $('spaceCanvas'), factories, options);
       else { previous?.destroy(); if (!factories[appearance.theme]?.create) throw new Error('Scene renderer is unavailable'); ambientScene = factories[appearance.theme].create($('spaceCanvas'), options); }
       ambientScene.setSpeed(appearance.speed);
@@ -747,6 +760,15 @@
   document.addEventListener('fullscreenchange', () => { $('fullscreenButton').textContent = document.fullscreenElement ? '⛶ ออกจากเต็มหน้าจอ' : '⛶ เต็มหน้าจอ'; });
   $('spaceViewButton').addEventListener('click', () => setScenicView(true));
   $('scenicMenuButton').addEventListener('click', () => setScenicControls($('voyageControls').hidden));
+  $('startHuntButton').addEventListener('click', () => {
+    if ($('startHuntButton').disabled) return;
+    if (!ambientScene?.startHunt?.()) toast('ยังเริ่มอีเวนต์ไม่ได้ รอสัตว์กลับเข้าลานสักครู่');
+    refreshHuntControls();
+  });
+  $('endHuntButton').addEventListener('click', () => {
+    if (!$('endHuntButton').disabled) ambientScene?.endHunt?.();
+    refreshHuntControls();
+  });
   $('closeScenicMenuButton').addEventListener('click', () => { setScenicControls(false); $('scenicMenuButton').focus({ preventScroll: true }); });
   $('exitSpaceViewButton').addEventListener('click', () => setScenicView(false));
   for (const id of ['motionButton', 'scenicPauseButton']) $(id).addEventListener('click', () => { voyagePaused = !voyagePaused; persistAppearance(); refreshVoyage(); });

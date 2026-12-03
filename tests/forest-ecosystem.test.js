@@ -26,7 +26,7 @@ test('fox encounters have an escape, search, retreat and recovery while every an
       if(stats.phase==='chase'){const rabbit=stats.reactions[stats.preyIndex];assert.ok(rabbit.x-stats.fox.x>=114.9);}
     }
     assert.deepEqual([...phases].sort(),['calm','enter','sniff','chase',...(successChance?['pounce','caught']:['search']),'retreat','recover'].sort());
-    assert.equal(hiddenRabbit,true);assert.equal(climbing,r.ecosystem.refuges.tree.visible);assert.ok(r.ecosystem.getStats().encounters>=2);assert.ok(calmSteps>6000);
+    assert.equal(hiddenRabbit,true);assert.equal(climbing,r.ecosystem.refuges.tree.visible);assert.equal(r.ecosystem.getStats().encounters,1);assert.ok(calmSteps>6000);
     assert.equal(r.habitat.actors.length,5);assert.equal(r.habitat.getStats().blockedSteps,0);
     if(r.habitat.getStats().pondVisible)assert.ok(r.habitat.actors.some(a=>a.drinks>0));
   }
@@ -114,4 +114,53 @@ test('pausing the encounter after a catch preserves the hidden prey; destroy rel
   assert.ok(prey);r.ecosystem.update(.05,false);assert.equal(prey.reaction.kind,'caught');assert.equal(r.ecosystem.getStats().absent,1);
   for(let i=0;i<2000;i++)r.ecosystem.update(.05,false);
   assert.equal(prey.reaction.alpha,0);r.ecosystem.destroy();assert.equal(r.ecosystem.getStats().absent,0);assert.ok(r.habitat.actors.every(a=>!a.reaction));
+});
+
+test('hunts wait ten minutes, manual starts reset that interval, and a running event cannot be duplicated',()=>{
+  const r=rig(1920,1080,{initialDelay:undefined,successChance:0});
+  for(let i=0;i<11999;i++)r.step();assert.equal(r.ecosystem.getStats().encounters,0);
+  r.step(.06);assert.equal(r.ecosystem.getStats().encounters,1);assert.equal(r.ecosystem.startHunt(),false);
+  for(let i=0;i<500;i++)r.step();assert.equal(r.ecosystem.getStats().active,false);
+  assert.ok(r.ecosystem.getStats().cooldown>574&&r.ecosystem.getStats().cooldown<576);
+  assert.equal(r.ecosystem.startHunt(),true);assert.equal(r.ecosystem.getStats().cooldown,600);
+  for(let i=0;i<11999;i++)r.step();assert.equal(r.ecosystem.getStats().encounters,2);
+  r.step(.06);assert.equal(r.ecosystem.getStats().encounters,3);
+});
+
+test('all nine animals scatter with five running poses and stay hidden until the fox has left',()=>{
+  const r=rig(1920,1080,{initialDelay:10000,successChance:0}),all=[...r.habitat.actors,...r.ecosystem.distant],homes=all.map(a=>({x:a.x,y:a.y}));
+  assert.equal(r.ecosystem.startHunt(),true);assert.ok(all.every(a=>a.reaction));
+  const poses=[new Set(),new Set(),new Set()],directions=new Set();let hidden=false,returned=false;
+  for(let i=0;i<520;i++){
+    r.step();const s=r.ecosystem.getStats();
+    for(const a of all){dryFeet(r.habitat.feet(a));if(a.reaction?.kind==='run'&&a.reaction.alpha>0){poses[a.type].add(a.reaction.frame);directions.add(a.direction);}}
+    if(s.elapsed>9&&s.elapsed<17){hidden=true;assert.ok(all.every(a=>a.reaction?.alpha===0));}
+    if(s.phase==='recover'){returned=true;assert.equal(s.fox.alpha,0);}
+  }
+  assert.ok(hidden&&returned);assert.deepEqual(poses.map(p=>p.size),[5,5,5]);assert.deepEqual([...directions].sort(),[-1,1]);
+  assert.ok(all.every(a=>!a.reaction));assert.equal(r.ecosystem.getStats().active,false);
+  assert.ok(all.some((a,i)=>Math.abs(a.x-homes[i].x)<20));
+});
+
+test('a hunt safely interrupts a drinker and the bank becomes available again afterwards',()=>{
+  const r=rig(1920,1080,{initialDelay:10000,successChance:0});let drinker;
+  for(let i=0;i<2000;i++){r.step();drinker=r.habitat.actors.find(a=>a.mode==='drink');if(drinker)break;}
+  assert.ok(drinker);const drinks=r.habitat.actors.reduce((n,a)=>n+a.drinks,0);
+  assert.equal(r.ecosystem.startHunt(),true);assert.notEqual(drinker.mode,'drink');dryFeet(r.habitat.feet(drinker));
+  for(let i=0;i<4000;i++){r.step();for(const a of r.habitat.actors)dryFeet(r.habitat.feet(a));}
+  assert.ok(r.habitat.actors.reduce((n,a)=>n+a.drinks,0)>drinks);
+});
+
+test('ending a hunt sends the fox out before recovery and prevents a later capture',()=>{
+  const r=rig(1920,1080,{initialDelay:10000,successChance:1});assert.equal(r.ecosystem.startHunt(),true);
+  for(let i=0;i<130;i++)r.step();assert.equal(r.ecosystem.endHunt(),true);assert.equal(r.ecosystem.endHunt(),false);
+  let recovering=false;
+  for(let i=0;i<220;i++){r.step();const s=r.ecosystem.getStats();if(s.phase==='recover'){recovering=true;assert.equal(s.fox.alpha,0);}}
+  assert.equal(recovering,true);assert.equal(r.ecosystem.getStats().successes,0);assert.ok(r.habitat.actors.every(a=>!a.reaction));
+});
+
+test('all fifteen fleeing sprites fit the transparent atlas',()=>{
+  const png=fs.readFileSync(path.join(__dirname,'../assets/forest-flee-v1.png'));assert.equal(png[25],6);
+  assert.deepEqual(E.fleeFrames.map(row=>row.length),[5,5,5]);
+  for(const [x,y,w,h] of E.fleeFrames.flat())assert.ok(x>=0&&y>=0&&x+w<=png.readUInt32BE(16)&&y+h<=png.readUInt32BE(20));
 });

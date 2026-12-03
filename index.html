@@ -11,6 +11,7 @@
   <link rel="preload" href="assets/forest-animals-v2.png" as="image">
   <link rel="preload" href="assets/forest-ecosystem-v1.png" as="image">
   <link rel="preload" href="assets/forest-fox-hunt-v1.png" as="image">
+  <link rel="preload" href="assets/forest-flee-v1.png" as="image">
   <link rel="preload" href="assets/forest-drinking-v1.png" as="image">
   <link rel="preload" href="assets/forest-foreground-v1.png" as="image">
   <link rel="preload" href="assets/forest-sunset-v1.png" as="image">
@@ -96,7 +97,16 @@
 
   <div class="scenic-cockpit" aria-hidden="true"><img class="scenic-cockpit-frame" src="assets/cockpit-frame-v1.png" alt="" width="1672" height="941" decoding="async" draggable="false"><div class="pilot pilot-left"><div class="pilot-bob"><img src="assets/pilot-seat-v1.png" alt="" width="1024" height="1536" decoding="async" draggable="false"></div></div><div class="pilot pilot-right"><div class="pilot-bob"><img src="assets/pilot-seat-v1.png" alt="" width="1024" height="1536" decoding="async" draggable="false"></div></div></div>
   <button id="scenicMenuButton" class="scenic-menu-button" aria-label="เปิดเครื่องมือชมฉาก" title="เปิดเครื่องมือชมฉาก" aria-expanded="false" aria-controls="voyageControls" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--solid)"/><circle cx="15" cy="17" r="2.5" fill="var(--solid)"/></svg></button>
-  <nav id="voyageControls" class="voyage-controls" aria-label="ควบคุมการชมฉาก" hidden><button id="closeScenicMenuButton" class="icon-button scenic-menu-close" aria-label="ซ่อนเครื่องมือชมฉาก">×</button><p><span id="scenicHeading">FOREST OBSERVATION</span><span id="scenicHint">พักชมสัตว์และธรรมชาติในลานป่า</span></p><div><button id="scenicPauseButton" class="button quiet" aria-pressed="false">หยุดฉาก</button><button id="sceneSpeedButton" class="button secondary" aria-pressed="false">เพิ่มความเร็วฉาก</button><button id="exitSpaceViewButton" class="button primary">กลับหน้าสุ่ม</button></div><small>กด Esc เพื่อกลับหน้าสุ่ม</small></nav>
+  <nav id="voyageControls" class="voyage-controls" aria-label="ควบคุมการชมฉาก" hidden>
+    <button id="closeScenicMenuButton" class="icon-button scenic-menu-close" aria-label="ซ่อนเครื่องมือชมฉาก">×</button>
+    <p><span id="scenicHeading">FOREST OBSERVATION</span><span id="scenicHint">พักชมสัตว์และธรรมชาติในลานป่า</span></p>
+    <div><button id="scenicPauseButton" class="button quiet" aria-pressed="false">หยุดฉาก</button><button id="sceneSpeedButton" class="button secondary" aria-pressed="false">เพิ่มความเร็วฉาก</button><button id="exitSpaceViewButton" class="button primary">กลับหน้าสุ่ม</button></div>
+    <section id="huntControls" class="hunt-controls" aria-label="อีเวนต์จิ้งจอก">
+      <small id="huntHint" role="status" aria-live="polite">อัตโนมัติทุก 10 นาที · กดเริ่มเพื่อชมทันที</small>
+      <div><button id="startHuntButton" class="button secondary" disabled>เริ่มการล่า</button><button id="endHuntButton" class="button quiet" disabled>ให้จิ้งจอกกลับ</button></div>
+    </section>
+    <small>กด Esc เพื่อกลับหน้าสุ่ม</small>
+  </nav>
   <dialog id="actionDialog" class="action-dialog" aria-labelledby="dialogTitle"><form id="dialogForm"><div class="dialog-top"><p class="eyebrow" id="dialogEyebrow">ยืนยันการจัดกิจกรรม</p><button type="button" id="dialogClose" class="icon-button" aria-label="ปิด">×</button></div><h2 id="dialogTitle"></h2><p id="dialogDescription" class="muted"></p><div id="dialogFields"></div><p id="dialogError" class="field-error" role="alert"></p><div class="dialog-actions"><button type="button" id="dialogCancel" class="button quiet">ยกเลิก</button><button type="submit" id="dialogConfirm" class="button primary">ยืนยัน</button></div></form></dialog>
   <dialog id="showDialog" class="show-dialog" aria-label="การสุ่มรางวัล">
     <canvas id="warpCanvas" aria-hidden="true"></canvas>

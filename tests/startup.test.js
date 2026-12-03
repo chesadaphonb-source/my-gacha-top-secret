@@ -49,7 +49,10 @@ async function bootUi(withScenes = false) {
   saved.participants = [{ id: '001', name: 'ผู้ร่วมงาน', details: [] }]; saved.total = 1;
   const original = structuredClone(saved);
   const db = { transaction(store, mode) { if (mode === 'readwrite') writes.push(mode); return { objectStore() { return { get() { const request = { result: saved }; queueMicrotask(() => request.onsuccess()); return request; } }; } }; } };
-  const factory = { create() { const scene = { available: true, destroyed: false, getStats: () => ({ reduced: false }), setSpeed() {}, start() {}, pause() {}, destroy() { this.destroyed = true; } }; scenes.push(scene); return scene; } };
+  const factory = { create(canvas, options) { const scene = { available: true, active: false, destroyed: false,
+    getStats() { return { reduced: false, huntReady: true, ecosystem: { active: this.active, available: true, phase: this.active ? 'enter' : 'calm' } }; },
+    startHunt() { this.active = true; options.onHuntChange?.(); return true; }, endHunt() { this.active = false; options.onHuntChange?.(); return true; },
+    setSpeed() {}, start() {}, pause() {}, destroy() { this.destroyed = true; } }; scenes.push(scene); return scene; } };
   const sandbox = {
     window: { WishCore: C, WishSheets: Sheets, WishAppearance: require('../appearance.js'),
       ...(withScenes ? { ForestScene: factory, CosmicSpace: factory } : {}),
@@ -99,4 +102,16 @@ test('scenic view starts with its controls tucked away and keeps menu, exit and 
   get('spaceViewButton').emit('click'); assert.equal(get('voyageControls').hidden, true);
   emitDocument('keydown', { key: 'Escape' }); assert.equal(get('scenicMenuButton').hidden, true); assert.equal(get('mainContent').inert, false);
   assert.equal(writes.length, 0);
+});
+
+test('hunt controls start and finish only a forest event and never write participant or prize data', async () => {
+  const { get, scenes, writes, saved, original } = await bootUi(true);
+  get('spaceViewButton').emit('click'); get('scenicMenuButton').emit('click');
+  assert.equal(get('huntControls').hidden, false); assert.equal(get('startHuntButton').disabled, false); assert.equal(get('endHuntButton').disabled, true);
+  get('startHuntButton').emit('click'); assert.equal(scenes.at(-1).active, true); assert.equal(get('startHuntButton').disabled, true); assert.equal(get('endHuntButton').disabled, false);
+  get('endHuntButton').emit('click'); assert.equal(scenes.at(-1).active, false); assert.equal(get('startHuntButton').disabled, false);
+  get('scenicPauseButton').emit('click'); assert.equal(get('startHuntButton').disabled, true);
+  get('startHuntButton').emit('click'); assert.equal(scenes.at(-1).active, false);
+  const space=get('themeSpace'); space.value='space';space.checked=true;space.emit('change'); assert.equal(get('huntControls').hidden, true);
+  assert.equal(writes.length, 0); assert.deepEqual(saved, original);
 });
