@@ -141,6 +141,18 @@ test('animation speed changes do not shorten the ten minute hunt timer',()=>{
  assert.ok(Math.abs(scene.getStats().ecosystem.cooldown-580)<.001);
  const before=scene.getStats().ecosystem.cooldown;scene.paint(0);assert.equal(scene.getStats().ecosystem.cooldown,before);scene.destroy();
 });
+
+test('rear wildlife, pond water and near wildlife render in separate passes throughout a hunt',()=>{
+ const r=rig({width:1920,height:800,capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,encounterDelay:.1});
+ for(let i=0;i<500;i++){
+   r.calls.length=0;scene.paint(.05);const order=scene.getStats().renderOrder,water=order.indexOf('pond-water'),haze=order.indexOf('meadow-haze');
+   assert.ok(water>=0&&haze>water);
+   for(let a=0;a<4;a++)assert.ok(order.indexOf(`distant-animal-${a}`)<water);
+   for(let a=0;a<5;a++)assert.ok(order.indexOf(`animal-${a}`)>haze);
+   assert.ok(r.calls.some(call=>call.src.includes('clearing')&&call.args.length===8&&call.args[2]===380&&call.args[3]===3));
+ }
+ assert.equal(r.ctx.globalAlpha,1);assert.equal(r.ctx.filter,'none');scene.destroy();
+});
 test('pausing and resuming the forest freezes actors without a time jump',()=>{
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});r.frame(0);r.frame(40);scene.pause();const time=scene.getStats().time;r.frame(100000);assert.equal(scene.getStats().time,time);assert.equal(r.callbacks.size,0);scene.start();r.frame(100000);assert.equal(scene.getStats().time,time);r.frame(100040);assert.ok(scene.getStats().time-time<.1);scene.destroy();
 });

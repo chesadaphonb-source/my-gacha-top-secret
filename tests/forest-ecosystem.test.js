@@ -164,3 +164,20 @@ test('all fifteen fleeing sprites fit the transparent atlas',()=>{
   assert.deepEqual(E.fleeFrames.map(row=>row.length),[5,5,5]);
   for(const [x,y,w,h] of E.fleeFrames.flat())assert.ok(x>=0&&y>=0&&x+w<=png.readUInt32BE(16)&&y+h<=png.readUInt32BE(20));
 });
+
+test('small wildlife remain in the rear meadow through fleeing, recovery and viewport changes',()=>{
+  for(const successChance of [0,1])for(const [width,height] of [[1920,608],[1920,1080],[1280,800],[390,844],[2560,1080]]){
+    const r=rig(width,height,{initialDelay:10000,successChance}),phases=new Set();
+    const canHunt=r.ecosystem.getStats().available;assert.equal(r.ecosystem.startHunt(),canHunt);
+    const check=()=>{for(const a of r.ecosystem.distant){
+      assert.equal(a.layer,'rear');assert.ok(a.y>=536&&a.y<=584,`rear wildlife crossed into the near meadow: ${a.y}`);
+      assert.ok(a.x>=450&&a.x<=1540);dryFeet(r.habitat.feet(a));
+      if(a.visible){assert.ok(a.y<r.habitat.view.bottom&&a.y>r.habitat.view.top);assert.ok(a.x>=a.minX&&a.x<=a.maxX);}
+    }};
+    for(let i=0;i<600;i++){r.step();phases.add(r.ecosystem.getStats().phase);check();}
+    if(canHunt)assert.ok(phases.has('chase')&&phases.has('recover')&&phases.has('calm'));
+    r.ecosystem.startHunt();r.step();r.ecosystem.endHunt();for(let i=0;i<300;i++){r.step();check();}
+    r.habitat.resize(800,180);r.ecosystem.resize();for(let i=0;i<200;i++){r.step();check();}
+    r.habitat.resize(width,height);r.ecosystem.resize();check();r.ecosystem.destroy();
+  }
+});

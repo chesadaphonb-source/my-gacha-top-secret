@@ -7,6 +7,8 @@
   const WIDTH=1672,HEIGHT=941;
   // Traced from forest-clearing-v1.png, in source-image pixels, clockwise along the bank.
   const WATER=[[0,550],[108,551],[158,544],[232,545],[290,548],[344,549],[365,554],[336,568],[317,583],[282,602],[233,617],[182,635],[123,655],[60,672],[0,678]];
+  // Ground zones are expressed in the same image coordinates as the shoreline.
+  const REGIONS={rear:{left:450,right:1540,top:536,bottom:584},front:{top:590},pond:WATER};
   const SPECIES=[{name:'deer',fps:4,walkFeet:.50,drinkFeet:.39},{name:'rabbit',fps:6,walkFeet:.60,drinkFeet:.38},{name:'squirrel',fps:7,walkFeet:.53,drinkFeet:.34}];
   const DRINK_FRAMES=[
     [[25,12,211,258],[277,39,212,231],[529,76,220,193],[781,111,220,158],[25,375,219,160],[278,375,213,160],[530,347,220,188],[785,283,211,253]],
@@ -51,7 +53,7 @@
       {type:2,x:525,y:802,size:.40,rate:.027,direction:1,thirst:19},
       {type:1,x:1270,y:856,size:.49,rate:.022,direction:-1,thirst:38},
       {type:2,x:735,y:687,size:.28,rate:.024,direction:1,thirst:51}
-    ].map((a,i)=>({...a,phase:i*.9,walkTime:i*.17,mode:i===1?'rest':'walk',remaining:rand(3,8),turns:0,drinks:0,drinkTime:0,route:[]}));
+    ].map((a,i)=>({...a,layer:'front',phase:i*.9,walkTime:i*.17,mode:i===1?'rest':'walk',remaining:rand(3,8),turns:0,drinks:0,drinkTime:0,route:[]}));
     const actorHeight=(actor,y=actor.y)=>unit*actor.size*perspective(y);
     function feet(actor,mode=actor.mode,x=actor.x,y=actor.y){
       const radius=actorHeight(actor,y)*SPECIES[actor.type][mode==='drink'?'drinkFeet':'walkFeet'];
@@ -60,7 +62,7 @@
     function dryMinimum(actor,y){return Math.max(view.left+actorHeight(actor,y)*.55,bankRight(y)+actorHeight(actor,y)*SPECIES[actor.type].walkFeet+8);}
     function fit(actor){
       const h=actorHeight(actor);
-      actor.y=clamp(actor.y,Math.max(590,view.top+h+8),view.bottom-24);
+      actor.y=clamp(actor.y,Math.max(REGIONS.front.top,view.top+h+8),view.bottom-24);
       actor.x=clamp(actor.x,dryMinimum(actor,actor.y),view.right-h*.55);
       actor.home={x:actor.x,y:actor.y};
     }
@@ -131,5 +133,5 @@
       update(dt,allowDrink=true){if(dt<=0)return;actors.forEach(actor=>{if(!actor.reaction)updateActor(actor,dt,allowDrink);});},
       getStats:()=>({pondVisible:pondVisible(),blockedSteps,actors:actors.map(a=>({type:a.type,species:SPECIES[a.type].name,x:a.x/WIDTH,y:a.y/HEIGHT,mode:a.mode,direction:a.direction,frame:frame(a),turns:a.turns,drinks:a.drinks,feet:feet(a),contact:a.mode==='drink'?{...a.contact}:null}))})};
   }
-  return {create,cover,depthAt,perspective,water:WATER,width:WIDTH,height:HEIGHT,species:SPECIES,drinkingFrames:DRINK_FRAMES,feetAreDry,waterRight};
+  return {create,cover,depthAt,perspective,regions:REGIONS,water:WATER,width:WIDTH,height:HEIGHT,species:SPECIES,drinkingFrames:DRINK_FRAMES,feetAreDry,waterRight};
 });

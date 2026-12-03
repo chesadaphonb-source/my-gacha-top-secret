@@ -78,8 +78,7 @@
     }
     function paintWater() {
       if(!background?.complete||!background.naturalWidth)return;
-      const view=habitat.view;
-      ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.scale,view.scale);
+      ctx.save();
       ctx.save();polygon(Habitat.water);ctx.clip();
       // Refraction moves the original water texture by less than two source pixels.
       for(let y=546;y<679;y+=3){
@@ -222,8 +221,9 @@
     }
     function paintGroundLayers(emissions=[]){
       const queue=actors.map((actor,i)=>({depth:actor.y,id:`animal-${i}`,draw:()=>paintAnimal(actor)}));
-      (ecosystem?.distant||[]).forEach((actor,i)=>{if(actor.visible)queue.push({depth:actor.y,id:`distant-animal-${i}`,draw:()=>paintAnimal(actor)});});
-      queue.push({depth:604,id:'meadow-haze',draw:paintMeadowHaze});
+      (ecosystem?.distant||[]).forEach((actor,i)=>{if(actor.visible)queue.push({layer:0,depth:actor.y,id:`distant-animal-${i}`,draw:()=>paintAnimal(actor)});});
+      // Rear meadow, pond surface and near meadow have independent rendering passes.
+      queue.push({layer:1,depth:0,id:'pond-water',draw:paintWater},{layer:2,depth:0,id:'meadow-haze',draw:paintMeadowHaze});
       if(ecosystem?.refuges.available&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth){
         const {bush}=ecosystem.refuges;
         queue.push({depth:bush.y+3,id:'refuge-bush',draw:paintRefuge},{depth:ecosystem.fox.y,id:'fox',draw:paintFox});
@@ -231,7 +231,7 @@
       ROCKS.forEach(rock=>queue.push({depth:rock.depth,id:rock.id,draw:()=>paintRock(rock)}));
       GRASS.forEach((patch,i)=>queue.push({depth:patch.y,id:`grass-${i}`,draw:()=>paintGrass(patch)}));
       emissions.forEach((patch,i)=>queue.push({depth:patch.y,id:`emission-grass-${i}`,draw:()=>paintGrass(patch)}));
-      queue.sort((a,b)=>a.depth-b.depth);renderOrder=queue.map(item=>item.id);
+      queue.sort((a,b)=>(a.layer??3)-(b.layer??3)||a.depth-b.depth);renderOrder=queue.map(item=>item.id);
       ctx.save();worldSpace();queue.forEach(item=>item.draw());ctx.restore();
     }
     function paintForeground(){
@@ -268,7 +268,6 @@
       } else {
         const sky=ctx.createLinearGradient(0,0,0,height);sky.addColorStop(0,'#bcd8d4');sky.addColorStop(.55,'#e5e6af');sky.addColorStop(.56,'#a6bc69');sky.addColorStop(1,'#55743e');ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
       }
-      paintWater();
       paintDistance();paintLeaves(0);
       ctx.save();ctx.globalAlpha=1-nightBlend;
       for(let i=0;i<3;i++){ const x=((time*.007+i*.31)%1)*width,y=height*(.2+i*.035)+Math.sin(time*.6+i)*5,wing=Math.sin(time*4+i)*3;
