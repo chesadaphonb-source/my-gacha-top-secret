@@ -36,9 +36,16 @@
   function setScenicView(value) {
     scenicView = value; document.body.classList.toggle('scenic-mode', value);
     $('mainContent').inert = value; document.querySelector('.topbar').inert = value;
-    $('voyageControls').hidden = !value;
-    (value ? $('exitSpaceViewButton') : $('spaceViewButton')).focus({ preventScroll: true });
+    $('scenicMenuButton').hidden = !value; setScenicControls(false);
+    (value ? $('scenicMenuButton') : $('spaceViewButton')).focus({ preventScroll: true });
     refreshVoyage();
+  }
+  function setScenicControls(open) {
+    const expanded = scenicView && open;
+    $('voyageControls').hidden = !expanded;
+    $('scenicMenuButton').setAttribute('aria-expanded', String(expanded));
+    const label = expanded ? 'ซ่อนเครื่องมือชมฉาก' : 'เปิดเครื่องมือชมฉาก';
+    $('scenicMenuButton').setAttribute('aria-label', label); $('scenicMenuButton').title = label;
   }
   function persistAppearance() {
     appearance = { ...appearance, paused: voyagePaused };
@@ -739,6 +746,8 @@
   });
   document.addEventListener('fullscreenchange', () => { $('fullscreenButton').textContent = document.fullscreenElement ? '⛶ ออกจากเต็มหน้าจอ' : '⛶ เต็มหน้าจอ'; });
   $('spaceViewButton').addEventListener('click', () => setScenicView(true));
+  $('scenicMenuButton').addEventListener('click', () => setScenicControls($('voyageControls').hidden));
+  $('closeScenicMenuButton').addEventListener('click', () => { setScenicControls(false); $('scenicMenuButton').focus({ preventScroll: true }); });
   $('exitSpaceViewButton').addEventListener('click', () => setScenicView(false));
   for (const id of ['motionButton', 'scenicPauseButton']) $(id).addEventListener('click', () => { voyagePaused = !voyagePaused; persistAppearance(); refreshVoyage(); });
   $('sceneSpeedButton').addEventListener('click', () => {

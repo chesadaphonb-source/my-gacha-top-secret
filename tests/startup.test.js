@@ -27,12 +27,12 @@ test('launcher recognizes a legacy server only after checking its core source', 
   assert.deepEqual(await inspectServer(async () => { throw new Error('Connection refused'); }), { kind: 'offline' });
 });
 async function bootUi(withScenes = false) {
-  const elements = new Map(), warnings = [], stored = new Map(), scenes = [], writes = [];
+  const elements = new Map(), warnings = [], stored = new Map(), scenes = [], writes = [], documentHandlers = new Map();
   function element() {
     const handlers = new Map();
     return { style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} }, dataset: {}, children: [], value: '', disabled: true,
       addEventListener(type, fn) { handlers.set(type, fn); }, emit(type) { return handlers.get(type)?.({ target: this }); },
-      setAttribute(name, value) { this[name] = value; }, focus() {}, showModal() { this.open = true; }, close() { this.open = false; },
+      setAttribute(name, value) { this[name] = value; }, focus() { this.focused = true; }, showModal() { this.open = true; }, close() { this.open = false; },
       append(...children) { this.children.push(...children); }, replaceChildren(...children) { this.children = children; }, querySelectorAll() { return []; }, getContext() { return null; }
     };
   }
@@ -55,14 +55,14 @@ async function bootUi(withScenes = false) {
       ...(withScenes ? { ForestScene: factory, CosmicSpace: factory } : {}),
       localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
       crypto: require('node:crypto').webcrypto, addEventListener() {} },
-    document: { hidden: false, body: element(), getElementById: get, querySelector: get, querySelectorAll: selector => selector === '.manage-tab' ? tabs : selector === '[data-panel]' ? panels : [], createElement: element, addEventListener() {} },
+    document: { hidden: false, body: element(), getElementById: get, querySelector: get, querySelectorAll: selector => selector === '.manage-tab' ? tabs : selector === '[data-panel]' ? panels : [], createElement: element, addEventListener(type, fn) { if (!documentHandlers.has(type)) documentHandlers.set(type, []); documentHandlers.get(type).push(fn); } },
     indexedDB: { open() { const request = { result: db }; queueMicrotask(() => request.onsuccess()); return request; } },
     matchMedia: () => ({ matches: false, addEventListener() {} }), structuredClone, console: { warn(...args) { warnings.push(args); }, error() {}, log() {} },
     setTimeout: () => 1, clearTimeout() {}, URL, URLSearchParams, crypto: require('node:crypto').webcrypto
   };
   vm.createContext(sandbox); vm.runInContext(fs.readFileSync(path.join(__dirname, '../script.js'), 'utf8'), sandbox);
   await new Promise(resolve => setImmediate(resolve));
-  return { get, warnings, sandbox, stored, scenes, writes, saved, original };
+  return { get, warnings, sandbox, stored, scenes, writes, saved, original, emitDocument(type, event) { documentHandlers.get(type)?.forEach(fn => fn(event)); } };
 }
 test('missing scene module still opens the saved activity and enables management', async () => {
   const { get, warnings } = await bootUi();
@@ -84,4 +84,19 @@ test('gear switches themes and management tabs without writing or changing the a
   get('tabPrizes').emit('click'); assert.equal(get('panelPrizes').hidden, false); assert.equal(get('panelParticipants').hidden, true);
   get('openHistoryButton').emit('click'); assert.equal(get('panelHistory').hidden, false);
   assert.deepEqual(saved, original); assert.equal(writes.length, 0); assert.equal(get('poolCount').textContent, '1');
+});
+
+test('scenic view starts with its controls tucked away and keeps menu, exit and Escape accessible', async () => {
+  const { get, emitDocument, writes } = await bootUi(true);
+  get('spaceViewButton').emit('click');
+  assert.equal(get('voyageControls').hidden, true); assert.equal(get('scenicMenuButton').hidden, false);
+  assert.equal(get('scenicMenuButton')['aria-expanded'], 'false'); assert.equal(get('scenicMenuButton').focused, true);
+  get('scenicMenuButton').emit('click'); assert.equal(get('voyageControls').hidden, false); assert.equal(get('scenicMenuButton')['aria-expanded'], 'true');
+  get('closeScenicMenuButton').emit('click'); assert.equal(get('voyageControls').hidden, true);
+  get('scenicMenuButton').emit('click'); get('exitSpaceViewButton').emit('click');
+  assert.equal(get('voyageControls').hidden, true); assert.equal(get('scenicMenuButton').hidden, true); assert.equal(get('mainContent').inert, false);
+  assert.equal(get('spaceViewButton').focused, true);
+  get('spaceViewButton').emit('click'); assert.equal(get('voyageControls').hidden, true);
+  emitDocument('keydown', { key: 'Escape' }); assert.equal(get('scenicMenuButton').hidden, true); assert.equal(get('mainContent').inert, false);
+  assert.equal(writes.length, 0);
 });
