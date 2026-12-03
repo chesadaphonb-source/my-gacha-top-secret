@@ -6,6 +6,7 @@
   'use strict';
   const TAU=Math.PI*2,DURATION=24.6,REVEAL_AT=23;
   const Habitat=typeof module==='object'&&module.exports?require('./forest-habitat.js'):root.ForestHabitat;
+  const Forest=typeof module==='object'&&module.exports?require('./forest-scene.js'):root.ForestScene;
   // Source bounds and body anchors measured on the 1254-square atlas. Body stays fixed while wings move.
   // Last two fields select the atlas and the scale reference, preserving body size across sheets.
   const BAT_FRAMES=[[0,0,600,627,345,372,0,600],[600,0,654,627,322,372,0,600],[0,0,887,887,440,475,1,900],[0,627,600,627,345,333,0,600],[600,627,654,627,322,333,0,600],[887,0,887,887,450,450,1,900]];
@@ -90,7 +91,7 @@
     }
     const backdrop=load('assets/forest-sunset-v1.png'),nightBackdrop=load('assets/forest-night-v1.png'),atlases=[load('assets/forest-bats-v1.png'),load('assets/forest-bats-extra-v1.png')];
     // These sky coordinates match the night painting and avoid the branches, hills and meadow.
-    const stars=[[989,40],[1012,84],[907,122],[1276,172],[1188,202],[809,205],[915,261],[736,300]];
+    const stars=Forest.skyStars;
     // Cache a soft glow once on browsers; test/no-canvas environments use the gradient fallback.
     const flare=env.document?.createElement?.('canvas'),flareCtx=flare?.getContext?.('2d');
     if(flareCtx){flare.width=64;flare.height=64;const g=flareCtx.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,240,174,.82)');g.addColorStop(.15,'rgba(255,220,111,.38)');g.addColorStop(1,'rgba(255,205,90,0)');flareCtx.fillStyle=g;flareCtx.fillRect(0,0,64,64);}
@@ -102,12 +103,12 @@
       ctx.beginPath();ctx.arc(x,y,size,0,TAU);ctx.fillStyle=warm(alpha);ctx.fill();
     }
     function evening(seconds,state,width,height){
-      const moonlight=state.moonlight||0;
+      const moonlight=Math.max(state.moonlight||0,options.night?1:0);
       const sky=ctx.createLinearGradient(0,0,0,height);
       sky.addColorStop(0,`rgba(10,20,48,${state.night*(.45-moonlight*.3)})`);sky.addColorStop(.5,`rgba(124,58,56,${state.sunset*.11*(1-moonlight)})`);sky.addColorStop(1,`rgba(4,24,25,${state.night*(.43-moonlight*.28)})`);
       ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
       // The disc descends into the distant hills; clipping keeps it behind the horizon.
-      if(seconds>.9&&seconds<6.2){
+      if(!options.night&&seconds>.9&&seconds<6.2){
         const scale=Math.max(width/1672,height/941),ox=(width-1672*scale)/2,oy=(height-941*scale)/2,t=smooth(.9,6.2,seconds);
         ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);ctx.beginPath();ctx.moveTo(480,0);ctx.lineTo(810,0);ctx.lineTo(810,393);ctx.lineTo(750,405);ctx.lineTo(700,395);ctx.lineTo(650,407);ctx.lineTo(600,414);ctx.lineTo(480,420);ctx.closePath();ctx.clip();
         const x=620+t*32,y=301+t*143,alpha=smooth(.9,2,seconds)*(1-smooth(5.4,6.2,seconds));
@@ -116,6 +117,7 @@
       }
     }
     function nightSky(seconds,moonlight,width,height){
+      moonlight=Math.max(moonlight,options.night?1:0);
       skyStats={stars:0,moonlight};if(moonlight<=0)return;
       const view=Habitat.cover(width,height);
       ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.scale,view.scale);ctx.globalCompositeOperation='lighter';

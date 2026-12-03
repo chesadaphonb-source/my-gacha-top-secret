@@ -1,0 +1,7 @@
+{
+  "tool": "built-in image_gen",
+  "reference": "forest-sleep-v1.png",
+  "output": "forest-sleep-extra-v1.png",
+  "layout": "2 columns by 3 rows; sleeping deer, rabbit, squirrel",
+  "prompt": "Create a transparent production sprite sheet with EXACTLY SIX animals in TWO COLUMNS and THREE ROWS. Match the reference identities, painterly fur style and especially each animal's final sleeping curled pose in the RIGHTMOST reference column. Row1 same little spotted antlered deer, row2 same cream rabbit, row3 same orange squirrel. All face RIGHT. Both columns are fully asleep, eyes closed, lying curled on tucked feet with head resting low. Left column gentle breathing inhale with slightly fuller chest and relaxed ear lifted a little; right column exhale with chest lower, ear settled, head a little lower. Squirrel tail curled around its body, not upright. Subtle but distinctly different breathing frames, no walking, no open eyes. Keep same animal size, center and foot baseline within each row across both frames, full body including antlers/tail visible with generous transparent margins. Equal-sized 2x3 cells. Soft warm storybook illustration, exact continuity with the final sleeping poses of the reference. NO ground, NO cast shadows, NO text, NO colored background: real transparent RGBA everywhere outside fur. These are additional two frames per species for a quiet woodland night breathing loop."
+}

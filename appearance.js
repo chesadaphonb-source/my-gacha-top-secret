@@ -5,10 +5,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const KEY = 'wish-appearance-v1';
-  const defaults = { theme: 'forest', paused: false, speed: 1 };
+  const defaults = { theme: 'forest', paused: false, speed: 1, forestNight: false };
   function normalize(value) {
     value = value && typeof value === 'object' ? value : {};
-    return { theme: ['forest', 'space'].includes(value.theme) ? value.theme : defaults.theme, paused: typeof value.paused === 'boolean' ? value.paused : false, speed: Number.isFinite(value.speed) ? Math.max(.5, Math.min(1.5, value.speed)) : 1 };
+    return { theme: ['forest', 'space'].includes(value.theme) ? value.theme : defaults.theme, paused: typeof value.paused === 'boolean' ? value.paused : false, speed: Number.isFinite(value.speed) ? Math.max(.5, Math.min(1.5, value.speed)) : 1, forestNight: typeof value.forestNight === 'boolean' ? value.forestNight : defaults.forestNight };
   }
   function load(storage) {
     try { return normalize(JSON.parse(storage?.getItem(KEY) || 'null')); } catch { return { ...defaults }; }

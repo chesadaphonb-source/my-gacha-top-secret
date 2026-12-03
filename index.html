@@ -12,6 +12,7 @@
   <link rel="preload" href="assets/forest-ecosystem-v1.png" as="image">
   <link rel="preload" href="assets/forest-fox-hunt-v1.png" as="image">
   <link rel="preload" href="assets/forest-flee-v1.png" as="image">
+  <link rel="preload" href="assets/forest-sleep-extra-v1.png" as="image">
   <link rel="preload" href="assets/forest-drinking-v1.png" as="image">
   <link rel="preload" href="assets/forest-foreground-v1.png" as="image">
   <link rel="preload" href="assets/forest-sunset-v1.png" as="image">
@@ -90,6 +91,7 @@
     <div class="drawer-header"><div><p class="eyebrow">MAKE IT YOURS</p><h2 id="settingsTitle">บรรยากาศของคุณ</h2></div><button id="closeSettingsButton" class="icon-button" aria-label="ปิดตั้งค่าธีม">×</button></div>
     <div class="settings-body"><fieldset class="theme-options"><legend>เลือกธีม</legend><label class="theme-option"><input id="themeForest" type="radio" name="appearanceTheme" value="forest" checked><img src="assets/forest-clearing-v1.png" width="1672" height="941" alt="ลานหญ้าเปิดโล่งยามเย็น"><span><strong>ลานป่าเปิดโล่ง</strong><small>สัตว์เดินเล่นและแสงหิ่งห้อย</small></span></label><label class="theme-option"><input id="themeSpace" type="radio" name="appearanceTheme" value="space"><img src="assets/cockpit-frame-v1.png" width="1672" height="941" alt="ห้องนักบินอวกาศ"><span><strong>ยานสำรวจอวกาศ</strong><small>ล่องชมดาวและสุ่มด้วยการวาร์ป</small></span></label></fieldset>
       <div class="setting-row"><label for="motionEnabled">เปิดการเคลื่อนไหว<small>สัตว์ ใบไม้ หิ่งห้อย หรือฉากอวกาศ</small></label><input id="motionEnabled" type="checkbox" checked></div>
+      <div id="forestNightRow" class="setting-row"><label for="forestNight">ป่ากลางคืน<small>แสงจันทร์ ดาว และสัตว์นอนพัก</small></label><input id="forestNight" type="checkbox"></div>
       <div class="setting-range"><label for="sceneSpeed">ความเร็วฉาก <output id="speedReadout" for="sceneSpeed">ปกติ</output></label><input id="sceneSpeed" type="range" min="0.5" max="1.5" step="0.25" value="1"><div><span>นุ่มนวล</span><span>คึกคัก</span></div></div>
       <p id="motionSettingHint" class="micro">เว็บจำธีมและการตั้งค่าบนเครื่องนี้ให้อัตโนมัติ</p><div class="security-setting"><span>ล็อกปุ่มจัดการด้วย PIN</span><button id="lockButton" class="button secondary" disabled>ตั้ง PIN ควบคุม</button></div>
     </div>
@@ -100,7 +102,7 @@
   <nav id="voyageControls" class="voyage-controls" aria-label="ควบคุมการชมฉาก" hidden>
     <button id="closeScenicMenuButton" class="icon-button scenic-menu-close" aria-label="ซ่อนเครื่องมือชมฉาก">×</button>
     <p><span id="scenicHeading">FOREST OBSERVATION</span><span id="scenicHint">พักชมสัตว์และธรรมชาติในลานป่า</span></p>
-    <div><button id="scenicPauseButton" class="button quiet" aria-pressed="false">หยุดฉาก</button><button id="sceneSpeedButton" class="button secondary" aria-pressed="false">เพิ่มความเร็วฉาก</button><button id="exitSpaceViewButton" class="button primary">กลับหน้าสุ่ม</button></div>
+    <div><button id="scenicPauseButton" class="button quiet" aria-pressed="false">หยุดฉาก</button><button id="sceneSpeedButton" class="button secondary" aria-pressed="false">เพิ่มความเร็วฉาก</button><button id="nightModeButton" class="button secondary" aria-pressed="false">☾ ชมกลางคืน</button><button id="exitSpaceViewButton" class="button primary">กลับหน้าสุ่ม</button></div>
     <section id="huntControls" class="hunt-controls" aria-label="อีเวนต์จิ้งจอก">
       <small id="huntHint" role="status" aria-live="polite">อัตโนมัติทุก 10 นาที · กดเริ่มเพื่อชมทันที</small>
       <div><button id="startHuntButton" class="button secondary" disabled>เริ่มการล่า</button><button id="endHuntButton" class="button quiet" disabled>ให้จิ้งจอกกลับ</button></div>

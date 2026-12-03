@@ -120,9 +120,9 @@ test('sunset fades into moonlight before bats emerge, with persistent sky stars 
   assert.equal(effect.nightBackdrop.src,'assets/forest-night-v1.png');
   assert.equal(effect.nightBackdrop.naturalWidth,effect.backdrop.naturalWidth);assert.equal(effect.nightBackdrop.naturalHeight,effect.backdrop.naturalHeight);
   effect.paint(5);assert.equal(effect.getStats().sky.stars,0);
-  effect.paintLayer('far',18);assert.equal(effect.getStats().sky.moonlight,1);assert.equal(effect.getStats().sky.stars,8);
-  effect.paint(27,{revealed:true,age:4});assert.equal(effect.getStats().sky.moonlight,1);assert.equal(effect.getStats().sky.stars,8);
+  effect.paintLayer('far',18);assert.equal(effect.getStats().sky.moonlight,1);assert.equal(effect.getStats().sky.stars,22);
+  effect.paint(27,{revealed:true,age:4});assert.equal(effect.getStats().sky.moonlight,1);assert.equal(effect.getStats().sky.stars,22);
   r.environment.innerWidth=390;r.environment.innerHeight=844;
-  effect.paintLayer('far',18);assert.ok(effect.getStats().sky.stars>0&&effect.getStats().sky.stars<8);
+  effect.paintLayer('far',18);assert.ok(effect.getStats().sky.stars>0&&effect.getStats().sky.stars<22);
   assert.equal(r.stack.length,0);assert.equal(r.ctx.globalCompositeOperation,'source-over');effect.destroy();
 });

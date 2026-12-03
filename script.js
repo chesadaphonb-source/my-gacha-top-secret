@@ -12,10 +12,23 @@
   let closeAction = () => {}, dialogBusy = false;
   // Connection key deliberately stays in memory; backups and IndexedDB contain no key.
   let sheetToken = '', sheetSending = false, sheetError = '';
-  let appearance = { theme: 'forest', paused: false, speed: 1 };
+  let appearance = { theme: 'forest', paused: false, speed: 1, forestNight: false };
   try { if (Appearance) appearance = Appearance.load(window.localStorage); } catch { /* In-memory settings remain available. */ }
   let ambientScene, voyagePaused = appearance.paused, scenicView = false, fastCruise = appearance.speed > 1.25;
   let managementOpener;
+  function refreshNightControls() {
+    const forest=appearance.theme==='forest';
+    $('forestNightRow').hidden=!forest;$('nightModeButton').hidden=!forest;
+    $('forestNight').checked=!!appearance.forestNight;
+    $('forestNight').disabled=!forest||!ambientScene?.available||showing;
+    $('nightModeButton').disabled=!ambientScene?.available||showing;
+    $('nightModeButton').textContent=appearance.forestNight?'☀ กลับกลางวัน':'☾ ชมกลางคืน';
+    $('nightModeButton').setAttribute('aria-pressed',String(!!appearance.forestNight));
+  }
+  function setForestNight(value) {
+    if(appearance.theme!=='forest'||showing)return;
+    appearance.forestNight=!!value;ambientScene?.setNight?.(value);persistAppearance();refreshNightControls();refreshVoyage();
+  }
   function refreshHuntControls() {
     const stats = ambientScene?.getStats(), forest = appearance.theme === 'forest';
     const active = !!stats?.ecosystem?.active;
@@ -23,7 +36,7 @@
     $('huntControls').hidden = !forest;
     $('startHuntButton').disabled = disabled || active || !stats?.ecosystem?.available;
     $('endHuntButton').disabled = disabled || !active || stats?.ecosystem?.phase === 'recover';
-    $('huntHint').textContent = active ? 'จิ้งจอกอยู่ในลานป่า · สัตว์จะกลับเมื่อปลอดภัย' : 'อัตโนมัติทุก 10 นาที · กดเริ่มเพื่อชมทันที';
+    $('huntHint').textContent = active ? 'จิ้งจอกอยู่ในลานป่า · สัตว์จะกลับเมื่อปลอดภัย' : appearance.forestNight ? 'สัตว์พักผ่อนกลางคืน · กลับกลางวันเพื่อชมการล่า' : 'อัตโนมัติทุก 10 นาที · กดเริ่มเพื่อชมทันที';
   }
   function refreshVoyage() {
     const reduced = ambientScene?.getStats().reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,6 +54,7 @@
     $('motionEnabled').disabled = !!reduced;
     $('sceneSpeed').disabled = !!reduced;
     refreshHuntControls();
+    refreshNightControls();
     $('motionSettingHint').textContent = reduced ? 'ระบบของคุณตั้งค่าให้ลดการเคลื่อนไหว จึงแสดงฉากนิ่ง' : 'เว็บจำธีมและการตั้งค่าบนเครื่องนี้ให้อัตโนมัติ';
   }
   function setScenicView(value) {
@@ -92,6 +106,7 @@
       const onHuntChange = () => refreshHuntControls();
       const options = { cockpit: false, onAssetError: () => toast('ภาพฉากโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) };
       options.onHuntChange = onHuntChange;
+      options.night = appearance.forestNight;
       if (Appearance) ambientScene = Appearance.replaceScene(previous, appearance.theme, $('spaceCanvas'), factories, options);
       else { previous?.destroy(); if (!factories[appearance.theme]?.create) throw new Error('Scene renderer is unavailable'); ambientScene = factories[appearance.theme].create($('spaceCanvas'), options); }
       ambientScene.setSpeed(appearance.speed);
@@ -435,7 +450,7 @@
       $('flightCaption').hidden = true;
       resultPresentation = presentResults(draw, preview, { instant: instant || immediate });
     };
-    try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight) : animateUniverse(draw.prize.color, () => revealed, revealFlight); }
+    try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight, appearance.forestNight) : animateUniverse(draw.prize.color, () => revealed, revealFlight); }
     catch (error) { console.warn('Warp animation unavailable:', error.message); stopFlight = () => {}; revealFlight(true); }
     if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) revealFlight(true);
   }
@@ -523,13 +538,13 @@
   $('replayButton').addEventListener('click', () => { const prize = clone(activeShow.draw.prize); showFlight(demoDraw(prize), true); });
   showDialog.addEventListener('cancel', event => { event.preventDefault(); if (showDialog.classList.contains('result-presenting') || $('revealPanel').hidden) revealFlight(true); else closeShow(); });
 
-  function animateForest(hex, isRevealed, reveal) {
+  function animateForest(hex, isRevealed, reveal, initialNight = false) {
     const canvas = $('warpCanvas');
     if (!canvas.getContext('2d') || !window.ForestScene?.create) { reveal(true); return () => {}; }
-    const scene = window.ForestScene.create(canvas, { autoStart: false });
+    const scene = window.ForestScene.create(canvas, { autoStart: false, night: initialNight });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) { scene.paint(0); reveal(true); return () => scene.destroy(); }
-    const effects = window.ForestReveal?.create(canvas, { color: hex, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
+    const effects = window.ForestReveal?.create(canvas, { color: hex, night: initialNight, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
     let frameId, stopped = false, phase = -1, previous = performance.now(), revealedAt = null; const start = previous;
     const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['FORAGING ABOVE THE POND','ค้างคาวออกหาอาหารเหนือบ่อน้ำ'],['THE NIGHT CHASE','หิ่งห้อยแตกฝูงหลบค้างคาว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
     function frame(now) {
@@ -543,7 +558,7 @@
       const layers=effects?.paintLayer?{far:()=>effects.paintLayer('far',elapsed,{revealed,age}),mid:()=>effects.paintLayer('mid',elapsed,{revealed,age})}:null;
       scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: revealed?1:(state.night||0), backdrop: effects?.backdrop, nightBackdrop: effects?.nightBackdrop, moonlight: revealed?1:(state.moonlight||0), dusk: revealed ? 1 : state.sunset, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
       effects?.paint(elapsed, { revealed, age, layered: !!layers });
-      if(!revealed && state.phase!==phase){phase=state.phase;$('flightPhase').textContent=phases[phase][0];$('flightTitle').textContent=phases[phase][1];}
+      if(!revealed && state.phase!==phase){phase=state.phase;$('flightPhase').textContent=initialNight&&phase===0?'MOONLIGHT OVER THE CLEARING':phases[phase][0];$('flightTitle').textContent=initialNight&&phase===0?'แสงจันทร์ส่องลานป่า':phases[phase][1];}
       $('flightProgress').style.width = `${revealed ? 100 : state.progress*100}%`;
       frameId = requestAnimationFrame(frame);
     }
@@ -760,6 +775,8 @@
   document.addEventListener('fullscreenchange', () => { $('fullscreenButton').textContent = document.fullscreenElement ? '⛶ ออกจากเต็มหน้าจอ' : '⛶ เต็มหน้าจอ'; });
   $('spaceViewButton').addEventListener('click', () => setScenicView(true));
   $('scenicMenuButton').addEventListener('click', () => setScenicControls($('voyageControls').hidden));
+  $('nightModeButton').addEventListener('click', () => setForestNight(!appearance.forestNight));
+  $('forestNight').addEventListener('change', event => setForestNight(event.target.checked));
   $('startHuntButton').addEventListener('click', () => {
     if ($('startHuntButton').disabled) return;
     if (!ambientScene?.startHunt?.()) toast('ยังเริ่มอีเวนต์ไม่ได้ รอสัตว์กลับเข้าลานสักครู่');

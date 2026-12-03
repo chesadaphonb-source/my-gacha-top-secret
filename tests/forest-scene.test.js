@@ -21,7 +21,7 @@ test('forest animals use different walk frames, rest and turn while remaining in
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false}),seenFrames=new Set(),modes=new Set(),speciesFrames=new Map();
  for(let i=0;i<6000;i++){scene.paint(.05);for(const a of scene.getStats().actors){seenFrames.add(a.frame);if(!speciesFrames.has(a.species))speciesFrames.set(a.species,new Set());speciesFrames.get(a.species).add(a.frame);modes.add(a.mode);assert.ok(a.x>=0&&a.x<=1)}}
  assert.deepEqual([...speciesFrames.keys()],['deer','rabbit','squirrel']);for(const frames of speciesFrames.values())assert.equal(frames.size,12);
- const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,8);assert.ok(r.draws>10000);scene.destroy();
+ const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,10);assert.ok(r.draws>10000);scene.destroy();
 });
 
 test('boulders and transparent foreground render over animals, while distant animals receive softer shading',()=>{
@@ -153,6 +153,39 @@ test('rear wildlife, pond water and near wildlife render in separate passes thro
  }
  assert.equal(r.ctx.globalAlpha,1);assert.equal(r.ctx.filter,'none');scene.destroy();
 });
+
+test('day starts normally, night adds stars and all five sleep poses, and daylight resumes movement',()=>{
+ const r=rig({width:1920,height:1080,capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});
+ assert.equal(scene.getStats().night,false);assert.equal(scene.getStats().stars,0);scene.setNight(true);
+ const poses=new Set();let transitioning=false;
+ for(let i=0;i<320;i++){
+   r.calls.length=0;scene.paint(.05);const s=scene.getStats();transitioning ||= s.nightBlend>0&&s.nightBlend<1;
+   r.calls.filter(call=>call.src.includes('forest-sleep')).forEach(call=>poses.add(`${call.src},${call.args[0]},${call.args[1]}`));
+   for(const a of s.actors)assert.ok(require('../forest-habitat.js').feetAreDry(a.feet));
+ }
+ const night=scene.getStats();assert.equal(transitioning,true);assert.equal(night.stars,22);assert.equal(night.huntReady,false);
+ assert.ok(night.postures.every(a=>a.posture==='sleep'));assert.equal(poses.size,15);
+ const frozen=night.actors.map(a=>[a.x,a.y]);for(let i=0;i<60;i++)scene.paint(.05);assert.deepEqual(scene.getStats().actors.map(a=>[a.x,a.y]),frozen);
+ scene.setNight(false);for(let i=0;i<100;i++)scene.paint(.05);assert.equal(scene.getStats().stars,0);assert.equal(scene.getStats().nightBlend,0);
+ assert.ok(scene.getStats().postures.every(a=>a.posture==='awake'));assert.equal(scene.getStats().huntReady,true);scene.destroy();
+});
+
+test('six added sleep sprites fit the transparent atlas and night remains still with reduced motion',()=>{
+ const png=fs.readFileSync(path.join(__dirname,'../assets/forest-sleep-extra-v1.png'));assert.equal(png[25],6);
+ for(const [x,y,w,h] of Forest.sleepExtraFrames.flat())assert.ok(x>=0&&y>=0&&x+w<=png.readUInt32BE(16)&&y+h<=png.readUInt32BE(20));
+ const r=rig({reduced:true,capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});
+ scene.setNight(true);const before=scene.getStats();for(let i=0;i<100;i++)scene.paint(.05);
+ assert.equal(scene.getStats().time,before.time);assert.equal(scene.getStats().nightBlend,1);assert.equal(r.callbacks.size,0);assert.ok(scene.getStats().postures.every(a=>a.posture==='sleep'));
+ scene.setNight(false);assert.equal(scene.getStats().nightBlend,0);scene.destroy();
+});
+
+test('a night switch moves a drinking animal onto dry walking footing before it falls asleep',()=>{
+ const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});let drinking=false;
+ for(let i=0;i<2000;i++){scene.paint(.05);if(scene.getStats().actors.some(a=>a.mode==='drink')){drinking=true;break;}}
+ assert.equal(drinking,true);scene.setNight(true);for(let i=0;i<70;i++)scene.paint(.05);
+ assert.ok(scene.getStats().actors.every(a=>a.mode!=='drink'&&require('../forest-habitat.js').feetAreDry(a.feet)));
+ assert.ok(scene.getStats().postures.every(a=>a.posture==='sleep'));scene.destroy();
+});
 test('pausing and resuming the forest freezes actors without a time jump',()=>{
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});r.frame(0);r.frame(40);scene.pause();const time=scene.getStats().time;r.frame(100000);assert.equal(scene.getStats().time,time);assert.equal(r.callbacks.size,0);scene.start();r.frame(100000);assert.equal(scene.getStats().time,time);r.frame(100040);assert.ok(scene.getStats().time-time<.1);scene.destroy();
 });
@@ -171,14 +204,14 @@ test('forest reveal completes once, including its fog, and cleans up the rendere
  for(const now of [1000,7000,13000,19000,24000,27000])callback(now);assert.equal(reveals,1);assert.equal(nodes.get('flightProgress').style.width,'100%');stop();assert.equal(r.countListeners(),0);
 });
 
-function flightRig(reduced=false){
- const r=rig({reduced}),callbacks=new Map(),effects=[],nodes=new Map();let id=0,revealed=false,reveals=0;
+function flightRig(reduced=false,initialNight=false){
+ const r=rig({reduced,capture:initialNight}),callbacks=new Map(),effects=[],nodes=new Map();let id=0,revealed=false,reveals=0;
  const $=key=>{if(!nodes.has(key))nodes.set(key,{style:{},getContext:()=>r.ctx});return nodes.get(key)};
  const source=fs.readFileSync(path.join(__dirname,'../script.js'),'utf8'),code=source.slice(source.indexOf('  function animateForest('),source.indexOf('  // One continuous canvas journey:')).trim();
  const context={$,window:{ForestScene:{create:(canvas,options)=>Forest.create(canvas,{...options,environment:r.env,random:r.random})},ForestReveal:{create:(canvas,options)=>{const effect=require('../forest-reveal.js').create(canvas,{...options,environment:r.env,random:r.random});effects.push(effect);return effect;}}},
   performance:{now:()=>1000},matchMedia:()=>({matches:reduced}),requestAnimationFrame(fn){callbacks.set(++id,fn);return id},cancelAnimationFrame(key){callbacks.delete(key)},Math};
  const reveal=()=>{if(!revealed){revealed=true;reveals++;}};
- const stop=vm.runInNewContext('('+code+')',context)('#eab308',()=>revealed,reveal);
+ const stop=vm.runInNewContext('('+code+')',context)('#eab308',()=>revealed,reveal,initialNight);
  return {r,$,effects,callbacks,stop,skip:reveal,get reveals(){return reveals;},tick(now){const queued=[...callbacks.values()];callbacks.clear();queued.forEach(fn=>fn(now));}};
 }
 test('forest ceremony holds the result through sunset and the bat chase, then reveals once',()=>{
@@ -195,4 +228,11 @@ test('skipping during the swarm keeps the chosen result and never starts a late 
 });
 test('reduced motion reveals immediately without a firefly ceremony or animation loop',()=>{
  const f=flightRig(true);assert.equal(f.reveals,1);assert.equal(f.effects.length,0);assert.equal(f.callbacks.size,0);f.stop();assert.equal(f.r.countListeners(),0);
+});
+
+test('a ceremony begun at night keeps its moonlit backdrop and stars from its first frame',()=>{
+ const f=flightRig(false,true);f.tick(1000);
+ assert.equal(f.$('flightPhase').textContent,'MOONLIGHT OVER THE CLEARING');assert.equal(f.effects[0].getStats().sky.moonlight,1);
+ assert.ok(f.r.calls.some(call=>call.src.includes('forest-night')&&call.args.length===4&&call.alpha===1));
+ f.tick(24000);assert.equal(f.reveals,1);f.stop();assert.equal(f.r.countListeners(),0);
 });

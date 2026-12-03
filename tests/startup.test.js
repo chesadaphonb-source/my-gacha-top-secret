@@ -50,7 +50,8 @@ async function bootUi(withScenes = false) {
   const original = structuredClone(saved);
   const db = { transaction(store, mode) { if (mode === 'readwrite') writes.push(mode); return { objectStore() { return { get() { const request = { result: saved }; queueMicrotask(() => request.onsuccess()); return request; } }; } }; } };
   const factory = { create(canvas, options) { const scene = { available: true, active: false, destroyed: false,
-    getStats() { return { reduced: false, huntReady: true, ecosystem: { active: this.active, available: true, phase: this.active ? 'enter' : 'calm' } }; },
+    getStats() { return { reduced: false, huntReady: !this.night, ecosystem: { active: this.active, available: true, phase: this.active ? 'enter' : 'calm' } }; },
+    setNight(value) { this.night=!!value; },
     startHunt() { this.active = true; options.onHuntChange?.(); return true; }, endHunt() { this.active = false; options.onHuntChange?.(); return true; },
     setSpeed() {}, start() {}, pause() {}, destroy() { this.destroyed = true; } }; scenes.push(scene); return scene; } };
   const sandbox = {
@@ -114,4 +115,16 @@ test('hunt controls start and finish only a forest event and never write partici
   get('startHuntButton').emit('click'); assert.equal(scenes.at(-1).active, false);
   const space=get('themeSpace'); space.value='space';space.checked=true;space.emit('change'); assert.equal(get('huntControls').hidden, true);
   assert.equal(writes.length, 0); assert.deepEqual(saved, original);
+});
+
+test('night controls stay in sync, save only the preference and hide when visiting space',async()=>{
+ const {get,scenes,stored,writes,saved,original}=await bootUi(true);
+ assert.equal(get('forestNight').checked,false);get('spaceViewButton').emit('click');get('scenicMenuButton').emit('click');
+ get('nightModeButton').emit('click');assert.equal(scenes.at(-1).night,true);assert.equal(get('forestNight').checked,true);
+ assert.equal(get('nightModeButton')['aria-pressed'],'true');assert.equal(get('startHuntButton').disabled,true);
+ assert.equal(JSON.parse(stored.get('wish-appearance-v1')).forestNight,true);
+ get('forestNight').checked=false;get('forestNight').emit('change');assert.equal(scenes.at(-1).night,false);assert.equal(get('nightModeButton')['aria-pressed'],'false');
+ assert.equal(get('startHuntButton').disabled,false);assert.equal(scenes.length,1);
+ const space=get('themeSpace');space.value='space';space.checked=true;space.emit('change');assert.equal(get('nightModeButton').hidden,true);assert.equal(get('forestNightRow').hidden,true);
+ assert.deepEqual(saved,original);assert.equal(writes.length,0);
 });
