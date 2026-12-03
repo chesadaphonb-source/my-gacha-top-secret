@@ -1,0 +1,10 @@
+{
+  "tool": "built-in image_gen",
+  "reference": "assets/forest-ecosystem-v1.png",
+  "output": "assets/forest-fox-hunt-v1.png",
+  "grid": {
+    "columns": 4,
+    "rows": 2
+  },
+  "prompt": "Use case: stylized-concept. Produce a new companion animation sprite sheet using the supplied reference image ONLY for the existing orange fox and tan rabbit designs and the painterly storybook game style. Exact layout: FOUR columns and TWO rows, EIGHT isolated full-body sprites total, one in every equal cell, on genuinely transparent alpha. All foxes face RIGHT, same orange red fox with white chest/cheeks and cream tail tip, dark feet, same anatomy and scale across the sheet. Row 1 four consecutive pounce poses: (1) low crouch preparing to spring, (2) hind legs pushing off and front paws reaching forward, (3) airborne stretched-forward fox reaching down, (4) landing with nose/front paws lowered. Row 2 four consecutive WALK-cycle poses of the same fox after a successful hunt, carrying ONE small tan prey rabbit by its neck in its mouth. Rabbit has closed eyes and a limp natural posture, intact fur; non-graphic natural wildlife depiction with NO blood, wounds, exposed tissue or eating. Prey remains the same modest size and attached at the mouth in all four carry frames; fox head and body stay level while legs alternate. Match fox character identity to reference, long fluffy curved tail, bright warm natural daylight, detailed softly painted fur. Preserve full tails, ears, rabbit and paws, with ample transparent margins around every sprite. Fox body center and foot baseline should align within each row to animate smoothly; no perspective or size jumps. No ground tile, shadows, scenery, foliage, labels, text, grid lines or borders."
+}

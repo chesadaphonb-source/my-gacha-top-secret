@@ -11,21 +11,21 @@ function wet(x,y){return [H.water,[[142,501],[163,505],[177,528],[163,530],[153,
   }return inside;
 });}
 function dryFeet(feet){for(const y of [feet.y-feet.depth,feet.y,feet.y+feet.depth])for(let i=0;i<=8;i++)assert.equal(wet(feet.left+(feet.right-feet.left)*i/8,y),false);}
-function rig(width=1280,height=800){const rand=random(),habitat=H.create(width,height,{random:rand}),ecosystem=E.create(habitat,{random:rand,initialDelay:1});
+function rig(width=1280,height=800,options={}){const rand=random(),habitat=H.create(width,height,{random:rand}),ecosystem=E.create(habitat,{random:rand,initialDelay:1,...options});
   return {habitat,ecosystem,step(dt=.05){ecosystem.update(dt);habitat.update(dt);}};
 }
 
 test('fox encounters have an escape, search, retreat and recovery while every animal stays on dry ground',()=>{
-  for(const [width,height] of [[1280,800],[1920,1080],[390,844],[2560,1080]]){
-    const r=rig(width,height),phases=new Set();let hiddenRabbit=false,climbing=false,calmSteps=0;
+  for(const successChance of [0,1])for(const [width,height] of [[1280,800],[1920,1080],[390,844],[2560,1080]]){
+    const r=rig(width,height,{successChance}),phases=new Set();let hiddenRabbit=false,climbing=false,calmSteps=0;
     for(let step=0;step<12000;step++){
       r.step();const stats=r.ecosystem.getStats();phases.add(stats.phase);if(!stats.active)calmSteps++;
       for(const actor of r.habitat.actors){dryFeet(r.habitat.feet(actor));assert.ok(Number.isFinite(actor.x)&&Number.isFinite(actor.y));
         if(actor.type===1&&actor.reaction?.alpha===0)hiddenRabbit=true;if(actor.type===2&&actor.reaction?.lift>20)climbing=true;}
       if(stats.fox.alpha>0)dryFeet({left:stats.fox.x-stats.fox.height*.65,right:stats.fox.x+stats.fox.height*.65,y:stats.fox.y,depth:2});
-      if(stats.phase==='chase'){const rabbit=stats.reactions.find(a=>a?.type===1);assert.ok(rabbit.x-stats.fox.x>=114.9);}
+      if(stats.phase==='chase'){const rabbit=stats.reactions[stats.preyIndex];assert.ok(rabbit.x-stats.fox.x>=114.9);}
     }
-    assert.deepEqual([...phases].sort(),['calm','enter','sniff','chase','search','retreat','recover'].sort());
+    assert.deepEqual([...phases].sort(),['calm','enter','sniff','chase',...(successChance?['pounce','caught']:['search']),'retreat','recover'].sort());
     assert.equal(hiddenRabbit,true);assert.equal(climbing,r.ecosystem.refuges.tree.visible);assert.ok(r.ecosystem.getStats().encounters>=2);assert.ok(calmSteps>6000);
     assert.equal(r.habitat.actors.length,5);assert.equal(r.habitat.getStats().blockedSteps,0);
     if(r.habitat.getStats().pondVisible)assert.ok(r.habitat.actors.some(a=>a.drinks>0));
@@ -55,6 +55,9 @@ test('every fox, alert pose, climbing pose and shelter fits the transparent atla
   const png=fs.readFileSync(path.join(__dirname,'../assets/forest-ecosystem-v1.png')),width=png.readUInt32BE(16),height=png.readUInt32BE(20);assert.equal(png[25],6);
   const frames=[...E.foxFrames,E.reactionFrames.rabbit,E.reactionFrames.deer,...E.reactionFrames.climb,...Object.values(E.propFrames)];assert.equal(frames.length,16);
   for(const [x,y,w,h] of frames)assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
+  const hunt=fs.readFileSync(path.join(__dirname,'../assets/forest-fox-hunt-v1.png'));assert.equal(hunt[25],6);
+  const huntFrames=[...E.huntFrames.pounce,...E.huntFrames.carry];assert.equal(huntFrames.length,8);
+  for(const [x,y,w,h] of huntFrames)assert.ok(x>=0&&y>=0&&x+w<=hunt.readUInt32BE(16)&&y+h<=hunt.readUInt32BE(20));
 });
 
 test('background wildlife walk and graze across the back meadow, while the fox grows on approach',()=>{
@@ -84,4 +87,31 @@ test('squirrels reach an original trunk around both the pond and waterfall, with
     }
   }
   assert.equal(usedUpperRoute,true);assert.equal(reachedTrunk,true);
+});
+
+test('successful hunts capture once behind cover, carry prey home and keep it absent until a later forest arrival',()=>{
+  const r=rig(1920,1080,{successChance:1});let prey,leaped=false,carried=false,started=false;
+  for(let i=0;i<600;i++){
+    r.step();const s=r.ecosystem.getStats();if(s.active&&!started){started=true;prey=r.habitat.actors[s.preyIndex];}
+    if(s.phase==='pounce')leaped ||= s.fox.pose==='pounce'&&s.fox.lift>10&&s.fox.carrying===false;
+    if(s.phase==='caught'||s.phase==='retreat'&&s.fox.carrying){
+      carried=true;assert.equal(s.successes,1);assert.equal(s.fox.pose,'carry');assert.equal(prey.reaction.alpha,0);assert.equal(s.absent,1);
+    }
+    if(started&&!s.active)break;
+  }
+  assert.equal(leaped,true);assert.equal(carried,true);assert.equal(r.ecosystem.getStats().lastOutcome,'caught');
+  assert.equal(prey.reaction.kind,'caught');let returned=false,arriving=false;
+  for(let i=0;i<3000;i++){
+    r.step();arriving ||= prey.reaction?.kind==='run'&&prey.reaction?.scale<1;
+    if(arriving&&!prey.reaction){returned=true;break;}
+  }
+  assert.equal(arriving,true);assert.equal(returned,true);assert.equal(r.habitat.actors.length,5);
+});
+
+test('pausing the encounter after a catch preserves the hidden prey; destroy releases all owned reactions',()=>{
+  const r=rig(1920,1080,{successChance:1});let prey;
+  for(let i=0;i<400;i++){r.step();const s=r.ecosystem.getStats();if(s.fox.carrying){prey=r.habitat.actors[s.preyIndex];break;}}
+  assert.ok(prey);r.ecosystem.update(.05,false);assert.equal(prey.reaction.kind,'caught');assert.equal(r.ecosystem.getStats().absent,1);
+  for(let i=0;i<2000;i++)r.ecosystem.update(.05,false);
+  assert.equal(prey.reaction.alpha,0);r.ecosystem.destroy();assert.equal(r.ecosystem.getStats().absent,0);assert.ok(r.habitat.actors.every(a=>!a.reaction));
 });

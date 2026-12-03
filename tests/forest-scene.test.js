@@ -21,7 +21,7 @@ test('forest animals use different walk frames, rest and turn while remaining in
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false}),seenFrames=new Set(),modes=new Set(),speciesFrames=new Map();
  for(let i=0;i<6000;i++){scene.paint(.05);for(const a of scene.getStats().actors){seenFrames.add(a.frame);if(!speciesFrames.has(a.species))speciesFrames.set(a.species,new Set());speciesFrames.get(a.species).add(a.frame);modes.add(a.mode);assert.ok(a.x>=0&&a.x<=1)}}
  assert.deepEqual([...speciesFrames.keys()],['deer','rabbit','squirrel']);for(const frames of speciesFrames.values())assert.equal(frames.size,12);
- const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,6);assert.ok(r.draws>10000);scene.destroy();
+ const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,7);assert.ok(r.draws>10000);scene.destroy();
 });
 
 test('boulders and transparent foreground render over animals, while distant animals receive softer shading',()=>{
@@ -102,6 +102,21 @@ test('missing encounter art and reduced motion prevent new chases without stoppi
  art.complete=true;for(let i=0;i<100;i++)scene.paint(.05);assert.ok(scene.getStats().ecosystem.encounters>0);
  r.motion(true);assert.equal(scene.getStats().ecosystem.active,false);const encounters=scene.getStats().ecosystem.encounters;
  for(let i=0;i<200;i++)scene.paint(.05);assert.equal(scene.getStats().ecosystem.encounters,encounters);scene.destroy();
+});
+
+test('atmosphere separates distant animals from the foreground and the hunting leap stays behind its bush',()=>{
+ const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false,encounterDelay:.1});
+ scene.paint(0);let order=scene.getStats().renderOrder;
+ for(let i=0;i<4;i++)assert.ok(order.indexOf(`distant-animal-${i}`)<order.indexOf('meadow-haze'));
+ assert.ok(order.indexOf('meadow-haze')<order.indexOf('animal-0'));
+ const seen=new Set();let leap=false,carry=false;
+ for(let i=0;i<500;i++){
+   r.calls.length=0;scene.paint(.05);const s=scene.getStats().ecosystem;order=scene.getStats().renderOrder;
+   r.calls.filter(call=>call.src.includes('fox-hunt')).forEach(call=>seen.add(`${call.args[0]},${call.args[1]}`));
+   if(s.phase==='pounce'){leap=true;assert.ok(order.indexOf('fox')<order.indexOf('refuge-bush'));}
+   carry ||= s.fox.carrying;
+ }
+ assert.equal(seen.size,8);assert.equal(leap,true);assert.equal(carry,true);assert.equal(r.ctx.globalAlpha,1);assert.equal(r.ctx.filter,'none');scene.destroy();
 });
 test('pausing and resuming the forest freezes actors without a time jump',()=>{
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});r.frame(0);r.frame(40);scene.pause();const time=scene.getStats().time;r.frame(100000);assert.equal(scene.getStats().time,time);assert.equal(r.callbacks.size,0);scene.start();r.frame(100000);assert.equal(scene.getStats().time,time);r.frame(100040);assert.ok(scene.getStats().time-time<.1);scene.destroy();

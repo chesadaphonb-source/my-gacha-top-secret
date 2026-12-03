@@ -36,7 +36,7 @@
     let nightBlend=0,nightImage=null,moonlightBlend=0;
     let lastSettings={};
     const habitat=Habitat.create(width,height,{random});
-    const ecosystem=options.ecosystem===false?null:Ecosystem?.create(habitat,{random,initialDelay:options.encounterDelay});
+    const ecosystem=options.ecosystem===false?null:Ecosystem?.create(habitat,{random,initialDelay:options.encounterDelay,successChance:options.huntSuccessChance});
     const imageHandlers = [], actors = habitat.actors, flies = [], leaves = [], mist = [];
     function load(src) {
       const cache=options.assets||env.WishAssets;
@@ -54,6 +54,7 @@
     const background = load('assets/forest-clearing-v1.png'), atlas = load('assets/forest-animals-v2.png'), drinkingAtlas = load('assets/forest-drinking-v1.png'), foreground = load('assets/forest-foreground-v1.png');
     const sleepAtlas=load('assets/forest-sleep-v1.png');
     const ecologyAtlas=load('assets/forest-ecosystem-v1.png');
+    const huntAtlas=load('assets/forest-fox-hunt-v1.png');
     function resize() {
       width = Math.max(1, env.innerWidth || 1280); height = Math.max(1, env.innerHeight || 720);
       const dpr = Math.min(env.devicePixelRatio || 1, width < 700 ? 1.5 : 2);
@@ -143,7 +144,7 @@
     function paintAnimal(actor){
       const reaction=actor.reaction,visible=(reaction?.alpha??1)*(actor.opacity??1);if(visible<=0)return;
       const index=reaction?.kind==='run'?reaction.frame:habitat.frame(actor),drinking=index>=4,frames=drinking?Habitat.drinkingFrames[actor.type]:FRAMES[actor.type],frameIndex=drinking?index-4:index;
-      const image=drinking?drinkingAtlas:atlas,frame=frames[frameIndex],bodyHeight=habitat.actorHeight(actor),depth=Habitat.depthAt(actor.y);
+      const image=drinking?drinkingAtlas:atlas,frame=frames[frameIndex],bodyHeight=habitat.actorHeight(actor)*(reaction?.scale??1),depth=Habitat.depthAt(actor.y);
       const scale=bodyHeight/(drinking?frames[0][3]:Math.max(...frames.map(f=>f[3])));
       const w=frame[2]*scale,h=frame[3]*scale,x=actor.x,baseline=actor.y;
       const asleep=actor.sleepProgress>0&&sleepAtlas?.complete&&sleepAtlas.naturalWidth;
@@ -164,7 +165,7 @@
       }
       if(!special&&image?.complete&&image.naturalWidth&&(!asleep||actor.sleepProgress<.15)){
         ctx.save();ctx.translate(x,baseline+bob-(reaction?.lift||0));ctx.scale(actor.direction,1);
-        ctx.globalAlpha=visible*(.90+depth*.10)*(asleep?Math.max(0,1-actor.sleepProgress/.15):1);ctx.filter=`saturate(${.84+depth*.16}) contrast(${.96+depth*.04}) blur(${(1-depth)*.20}px)`;
+        ctx.globalAlpha=visible*(.90+depth*.10)*(asleep?Math.max(0,1-actor.sleepProgress/.15):1);ctx.filter=actor.opacity<.8?'saturate(.72) contrast(.9) blur(.35px)':`saturate(${.84+depth*.16}) contrast(${.96+depth*.04}) blur(${(1-depth)*.20}px)`;
         const anchor=(frameIndex%4+.5)*image.naturalWidth/4;
         ctx.drawImage(image,frame[0],frame[1],frame[2],frame[3],(frame[0]-anchor)*scale,-h,w,h);ctx.restore();
       }
@@ -181,20 +182,34 @@
     }
     function paintRefuge(){
       const prop=ecosystem.refuges.bush,f=Ecosystem.propFrames.bush,s=prop.height/f[3],anchor=f[0]+f[2]/2;
-      ctx.save();ctx.filter=`saturate(${1-moonlightBlend*.25}) brightness(${1-moonlightBlend*.4})`;
-      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],prop.x+(f[0]-anchor)*s,prop.y-prop.height,f[2]*s,f[3]*s);ctx.restore();
+      ctx.save();ctx.translate(prop.x,prop.y+2);ctx.scale(1,.15);
+      const radius=prop.height*.85,shade=ctx.createRadialGradient(0,0,0,0,0,radius);shade.addColorStop(0,'rgba(25,48,23,.22)');shade.addColorStop(1,'rgba(25,48,23,0)');ctx.fillStyle=shade;ctx.fillRect(-radius,-radius,radius*2,radius*2);ctx.restore();
+      ctx.save();ctx.translate(prop.x,prop.y);ctx.rotate(Math.sin(time*.7)*.006+(prop.sway||0)*.035);ctx.filter=`saturate(${1-moonlightBlend*.25}) brightness(${1-moonlightBlend*.4})`;
+      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],(f[0]-anchor)*s,-prop.height,f[2]*s,f[3]*s);ctx.restore();
+      if(Math.abs(prop.sway||0)>.05){for(let i=0;i<6;i++){
+        const angle=time*3+i*1.8,x=prop.x+Math.sin(angle)*prop.height*.55,y=prop.y-prop.height*.65-Math.abs(Math.sin(angle*.7))*prop.height*.3;
+        ctx.save();ctx.globalAlpha=Math.abs(prop.sway)*.6;ctx.fillStyle=i%2?'#8caa46':'#c3c969';ctx.beginPath();ctx.ellipse(x,y,3,1.2,angle,0,TAU);ctx.fill();ctx.restore();
+      }}
+      paintGrass({x:prop.x,y:prop.y+3,width:prop.height*1.25,height:9});
+    }
+    function paintMeadowHaze(){
+      ctx.save();ctx.translate(950,590);ctx.scale(1,.17);
+      const haze=ctx.createRadialGradient(0,0,0,0,0,650);
+      haze.addColorStop(0,moonlightBlend>.5?'rgba(156,190,218,.055)':'rgba(225,236,210,.085)');haze.addColorStop(1,'rgba(225,236,210,0)');ctx.fillStyle=haze;ctx.fillRect(-650,-650,1300,1300);ctx.restore();
     }
     function paintFox(){
       const fox=ecosystem.fox;if(fox.alpha<=0)return;
-      const f=Ecosystem.foxFrames[fox.frame],height=fox.height*fox.scale,s=height/205;
+      const hunting=(fox.pose==='pounce'||fox.pose==='carry')&&huntAtlas?.complete&&huntAtlas.naturalWidth;
+      const f=hunting?Ecosystem.huntFrames[fox.pose][fox.frame%4]:Ecosystem.foxFrames[fox.frame],image=hunting?huntAtlas:ecologyAtlas,height=fox.height*fox.scale,s=height/(hunting?280:205);
       ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(1,.14);
       const shadow=ctx.createRadialGradient(0,0,0,0,0,height*.6);shadow.addColorStop(0,'rgba(32,57,26,.25)');shadow.addColorStop(1,'rgba(32,57,26,0)');ctx.fillStyle=shadow;ctx.fillRect(-height*.6,-height*.6,height*1.2,height*1.2);ctx.restore();
-      ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(fox.direction,1);
-      ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
+      ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y-(fox.lift||0));ctx.scale(fox.direction,1);
+      ctx.drawImage(image,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
     }
     function paintGroundLayers(emissions=[]){
       const queue=actors.map((actor,i)=>({depth:actor.y,id:`animal-${i}`,draw:()=>paintAnimal(actor)}));
       (ecosystem?.distant||[]).forEach((actor,i)=>{if(actor.visible)queue.push({depth:actor.y,id:`distant-animal-${i}`,draw:()=>paintAnimal(actor)});});
+      queue.push({depth:604,id:'meadow-haze',draw:paintMeadowHaze});
       if(ecosystem?.refuges.available&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth){
         const {bush}=ecosystem.refuges;
         queue.push({depth:bush.y+3,id:'refuge-bush',draw:paintRefuge},{depth:ecosystem.fox.y,id:'fox',draw:paintFox});
@@ -245,7 +260,7 @@
       for(let i=0;i<3;i++){ const x=((time*.007+i*.31)%1)*width,y=height*(.2+i*.035)+Math.sin(time*.6+i)*5,wing=Math.sin(time*4+i)*3;
         ctx.beginPath();ctx.moveTo(x-5,y-wing);ctx.quadraticCurveTo(x-2,y-3,x,y);ctx.quadraticCurveTo(x+2,y-3,x+5,y-wing);ctx.strokeStyle='#3a594e7a';ctx.lineWidth=1;ctx.stroke(); }
       ctx.restore();settings.layers?.far?.();
-      ecosystem?.update(dt,!reduced&&!settings.ritual&&nightBlend<=.10&&!!(ecologyAtlas?.complete&&ecologyAtlas.naturalWidth));
+      ecosystem?.update(dt,!reduced&&!settings.ritual&&nightBlend<=.10&&!!(ecologyAtlas?.complete&&ecologyAtlas.naturalWidth&&huntAtlas?.complete&&huntAtlas.naturalWidth));
       if(nightBlend<=.10)habitat.update(dt,!!(drinkingAtlas?.complete&&drinkingAtlas.naturalWidth));
       paintGroundLayers(settings.emissions||[]);paintLeaves(1);settings.layers?.mid?.();paintForeground();paintLeaves(2);
       ctx.save();ctx.globalAlpha=1-nightBlend;
