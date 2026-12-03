@@ -85,3 +85,31 @@ test('bats emerge at dusk, circle the pond and approach the viewer without jumps
     assert.equal(Reveal.batPosition(p,24,width,height),null);
   }
 });
+
+test('bat turns preserve velocity, face the flight direction and use independent wing beats',()=>{
+  const phases=new Set(),banks=new Set();
+  for(const clockwise of [true,false]){
+    const p={delay:0,lane:.4,depth:.6,phase:.7,clockwise,orbitRate:1.8,radius:1,arrival:.12,departure:-.15,flutter:.3,wingRate:12.4};
+    let previous;
+    for(let t=12.1;t<22.2;t+=1/120){
+      const q=Reveal.batPosition(p,t,1280,800),a=Reveal.batPosition(p,t-.001,1280,800),b=Reveal.batPosition(p,t+.001,1280,800);
+      assert.equal(Math.sign(q.scaleX),Math.sign(b.x-a.x));assert.ok(Math.abs(q.scaleX)<=1&&q.scaleY>=.9&&q.scaleY<=1);
+      assert.ok(Math.abs(q.rotation)<.8);if(previous)assert.ok(Math.abs(q.rotation-previous.rotation)<.2);previous=q;banks.add(Math.round(q.rotation*10));
+    }
+    const velocity=t=>{const a=Reveal.batPosition(p,t-.00001,1280,800),b=Reveal.batPosition(p,t+.00001,1280,800);return {x:(b.x-a.x)/.00002,y:(b.y-a.y)/.00002};};
+    for(const join of [15.12,17.85]){const a=velocity(join-.0001),b=velocity(join+.0001);assert.ok(Math.hypot(b.x-a.x,b.y-a.y)<.1);}
+    for(const wingRate of [10,11.3,12.7,14])for(const phase of [.1,1.3,2.8])phases.add(Reveal.batPosition({...p,wingRate,phase},16.1,1280,800).frame);
+  }
+  assert.ok(phases.size>=3);assert.ok(banks.size>5);
+});
+
+test('rendered banking eases through tight turns without synchronizing the flock',()=>{
+  const r=rig();let seed=73;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  const effect=Reveal.create(r.canvas,{environment:r.environment,random});let angles=[],previous=null,maxChange=0,distinctBanks=0;
+  r.ctx.rotate=angle=>angles.push(angle);
+  for(let t=14;t<21.5;t+=1/60){
+    angles=[];effect.paint(t);assert.equal(angles.length,22);distinctBanks=Math.max(distinctBanks,new Set(angles.map(angle=>angle.toFixed(2))).size);
+    if(previous)angles.forEach((angle,i)=>{maxChange=Math.max(maxChange,Math.abs(angle-previous[i]));});previous=angles;
+  }
+  assert.ok(maxChange<.15);assert.ok(distinctBanks>8);effect.destroy();
+});

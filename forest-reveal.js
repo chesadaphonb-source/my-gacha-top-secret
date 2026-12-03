@@ -37,22 +37,36 @@
     const t=seconds-12-p.delay*.55;if(t<0||t>10.3)return null;
     const view=Habitat.cover(width,height),project=(x,y)=>({x:view.x+x*view.scale,y:view.y+y*view.scale});
     // Flight follows the actual pond in image space. It can leave a portrait crop while foraging.
-    const pond=project(220,560),orbit=age=>({x:pond.x+Math.cos(p.phase+age*2)*64*view.scale,y:pond.y+Math.sin(p.phase+age*2)*17*view.scale});
+    const pond=project(220,560),rate=(p.orbitRate??2)*(p.clockwise===false?-1:1),radius=p.radius??1;
+    const orbit=age=>({x:pond.x+Math.cos(p.phase+age*rate)*64*radius*view.scale,y:pond.y+Math.sin(p.phase+age*rate)*17*radius*view.scale});
+    const orbitVelocity=age=>({x:-Math.sin(p.phase+age*rate)*rate*64*radius*view.scale,y:Math.cos(p.phase+age*rate)*rate*17*radius*view.scale});
     const origin=project(580+p.lane*650,465),start={x:Math.max(width*.12,Math.min(width*.88,origin.x)),y:Math.max(height*.2,Math.min(height*.53,origin.y))};
-    let x,y,size,alpha,layer;
-    if(t<3){
-      const a=smooth(0,3,t),target=orbit(0),bend={x:(start.x+target.x)*.5,y:Math.min(start.y,target.y)-height*.06};
-      x=(1-a)**2*start.x+2*(1-a)*a*bend.x+a*a*target.x;y=(1-a)**2*start.y+2*(1-a)*a*bend.y+a*a*target.y;
-      size=.14+a*.26;alpha=smooth(0,.65,t)*(.36+a*.35);layer='far';
-    }else if(t<6){
-      ({x,y}=orbit(t-3));size=.40+Math.sin((t-3)*Math.PI/3)*.06;alpha=.71;layer='mid';
-    }else{
-      const a=smooth(6,10.3,t),launch=orbit(3),end={x:width*(1.2+p.depth*.18),y:height*(.12+p.lane*.8)},bend={x:width*.48,y:height*(.18+p.lane*.55)};
-      x=(1-a)**2*launch.x+2*(1-a)*a*bend.x+a*a*end.x;y=(1-a)**2*launch.y+2*(1-a)*a*bend.y+a*a*end.y;
-      y+=Math.sin((t-6)*2+p.phase)*height*.025*Math.sin(Math.PI*a);
-      size=.40+a*(.6+p.depth*.3);alpha=.71+a*.29;layer=a<.42?'mid':'near';
+    const arrive=3+(p.arrival??0),depart=6+(p.departure??0),target=orbit(0),launch=orbit(depart-arrive);
+    const end={x:width*(1.2+p.depth*.18),y:height*(.12+p.lane*.8)};
+    // Hermite tangents carry velocity across approach, foraging and departure without stopping at a waypoint.
+    function curve(a,b,va,vb,u,duration){
+      const u2=u*u,u3=u2*u,h0=2*u3-3*u2+1,h1=u3-2*u2+u,h2=-2*u3+3*u2,h3=u3-u2;
+      return {x:h0*a.x+h1*duration*va.x+h2*b.x+h3*duration*vb.x,y:h0*a.y+h1*duration*va.y+h2*b.y+h3*duration*vb.y};
     }
-    return {x,y,size,alpha,layer,frame:Math.floor(t*(11+p.depth*4)+p.phase)%6,rotation:Math.cos(t*2+p.phase)*.07};
+    function point(age){
+      let q;
+      if(age<arrive)q=curve(start,target,{x:(target.x-start.x)/arrive*.65,y:(target.y-start.y)/arrive*.3},orbitVelocity(0),clamp(age/arrive),arrive);
+      else if(age<depart)q=orbit(age-arrive);
+      else q=curve(launch,end,orbitVelocity(depart-arrive),{x:(end.x-launch.x)/(10.3-depart)*1.2,y:0},clamp((age-depart)/(10.3-depart)),10.3-depart);
+      const flutter=p.flutter??p.phase,envelope=smooth(0,.6,age)*(1-smooth(9.8,10.3,age));
+      q.x+=Math.sin(age*3.2+flutter)*2.5*view.scale*envelope;q.y+=Math.sin(age*5.3+flutter)*3.5*view.scale*envelope;
+      return q;
+    }
+    const q=point(t),before=point(Math.max(0,t-.025)),after=point(Math.min(10.3,t+.025));
+    const vx=after.x-before.x,vy=after.y-before.y,ax=q.x-before.x,ay=q.y-before.y,bx=after.x-q.x,by=after.y-q.y;
+    const bank=Math.max(-1,Math.min(1,Math.atan2(ax*by-ay*bx,ax*bx+ay*by)*8));
+    const facing=Math.tanh(vx/(1.5*view.scale)),rotation=Math.atan2(vy,Math.max(.01,Math.abs(vx)))*facing*.35+bank*.23;
+    let size,alpha,layer;
+    if(t<arrive){const a=smooth(0,arrive,t);size=.14+a*.26;alpha=smooth(0,.65,t)*(.36+a*.35);layer='far';}
+    else if(t<depart){size=.40+Math.sin((t-arrive)*Math.PI/(depart-arrive))**2*.06;alpha=.71;layer='mid';}
+    else{const a=smooth(depart,10.3,t);size=.40+a*(.6+p.depth*.3);alpha=.71+a*.29;layer=a<.42?'mid':'near';}
+    const wingRate=p.wingRate??(11+p.depth*4),flap=t*wingRate+p.phase+Math.sin(t*3+p.phase)*.18;
+    return {...q,size,alpha,layer,frame:Math.floor(flap)%6,rotation,scaleX:facing,scaleY:1-Math.abs(bank)*.1};
   }
   function create(canvas,options={}){
     const ctx=canvas?.getContext('2d'),env=options.environment||root,random=options.random||Math.random;
@@ -63,12 +77,15 @@
     const rootColumns=mobile?3:6,roots=Array.from({length:rootColumns*3},(_,i)=>({u:(i%rootColumns+.5)/rootColumns,depth:(Math.floor(i/rootColumns)+.5)/3,ground:random()}));
     const motes=Array.from({length:count},(_,i)=>({u:(i%columns+.15+random()*.7)/columns,v:(Math.floor(i/columns)+.15+random()*.7)/rows,delay:random()*.7,depth:random(),size:1+random()*2.3,phase:random()*TAU}));
     motes.forEach((p,i)=>{p.root=roots[Math.min(2,Math.floor(p.depth*3))*rootColumns+i%rootColumns];});
-    const bats=Array.from({length:mobile?12:22},(_,i)=>({delay:i*.065+random()*.12,lane:.15+(i%5)*.14+random()*.04,depth:random(),phase:random()*TAU}));
+    const bats=Array.from({length:mobile?12:22},(_,i)=>({delay:i*.065+random()*.12,lane:.15+(i%5)*.14+random()*.04,depth:random(),phase:(random()*TAU+i*.47)%TAU,
+      orbitRate:1.5+random()*.9,clockwise:i%3!==0,radius:.78+random()*.36,arrival:random()*.5-.25,departure:random()*.5-.25,flutter:random()*TAU,wingRate:9.5+random()*5}));
     const clouds=Array.from({length:8},(_,i)=>({x:(i%4+.5)/4,y:(Math.floor(i/4)+.5)/2,phase:random()*TAU}));
-    const images=[];let disposed=false,lastPhase=-1,painted=0,lastFrames=[],skippedReveal=null,passOrder=[];
+    const images=[],ownedImages=[];let disposed=false,lastPhase=-1,painted=0,lastFrames=[],skippedReveal=null,passOrder=[],flockCache=[],flockTime=-1,flockWidth=0,flockHeight=0;
     function load(src){
+      const cache=options.assets||env.WishAssets;
+      if(cache){const image=cache.get(src);images.push(image);cache.load(src).catch(()=>{if(!disposed)options.onAssetError?.(src);});return image;}
       if(!env.Image)return null;
-      const image=new env.Image();image.onerror=()=>{if(!disposed)options.onAssetError?.(src);};images.push(image);image.src=src;return image;
+      const image=new env.Image();image.onerror=()=>{if(!disposed)options.onAssetError?.(src);};images.push(image);ownedImages.push(image);image.src=src;return image;
     }
     const backdrop=load('assets/forest-sunset-v1.png'),atlases=[load('assets/forest-bats-v1.png'),load('assets/forest-bats-extra-v1.png')];
     // Cache a soft glow once on browsers; test/no-canvas environments use the gradient fallback.
@@ -119,10 +136,22 @@
       ctx.beginPath();ctx.moveTo(-size*.08,0);ctx.quadraticCurveTo(-size*.35,lift,-size*.62,lift);ctx.lineTo(-size*.39,lift+size*.17);ctx.quadraticCurveTo(-size*.18,lift+size*.04,0,size*.12);ctx.quadraticCurveTo(size*.25,lift+size*.04,size*.48,lift+size*.18);ctx.lineTo(size*.64,lift);ctx.quadraticCurveTo(size*.31,lift,size*.09,0);ctx.closePath();ctx.fillStyle='#34273f';ctx.fill();ctx.beginPath();ctx.ellipse(size*.04,0,size*.12,size*.19,.4,0,TAU);ctx.fill();
     }
     function flock(seconds,width,height,fade=1,layer='all'){
-      bats.forEach(p=>{
-        const q=batPosition(p,seconds,width,height);if(!q||layer!=='all'&&q.layer!==layer)return;
+      if(seconds!==flockTime||width!==flockWidth||height!==flockHeight){
+        const dt=seconds-flockTime,previous=flockCache;
+        flockCache=bats.map((p,index)=>{
+          const q=batPosition(p,seconds,width,height),last=previous[index];
+          if(q&&last&&dt>0&&dt<.25){
+            q.rotation=last.rotation+(q.rotation-last.rotation)*(1-Math.exp(-dt*10));
+            q.scaleX=last.scaleX+(q.scaleX-last.scaleX)*(1-Math.exp(-dt*12));
+          }
+          return q;
+        });
+        flockTime=seconds;flockWidth=width;flockHeight=height;
+      }
+      bats.forEach((p,index)=>{
+        const q=flockCache[index];if(!q||layer!=='all'&&q.layer!==layer)return;
         const {frame,x,y}=q,size=((mobile?26:30)+p.depth*(mobile?52:83))*q.size,f=BAT_FRAMES[frame],atlas=atlases[f[6]];lastFrames.push(frame);
-        ctx.save();ctx.globalAlpha=q.alpha*fade;ctx.translate(x,y);ctx.rotate(q.rotation);
+        ctx.save();ctx.globalAlpha=q.alpha*fade;ctx.translate(x,y);ctx.rotate(q.rotation);ctx.scale(q.scaleX,q.scaleY);
         ctx.filter=q.layer==='far'?'blur(.45px)':'none';
         if(atlas?.complete&&atlas.naturalWidth){const scale=size/f[7];ctx.drawImage(atlas,f[0],f[1],f[2],f[3],-f[4]*scale,-f[5]*scale,f[2]*scale,f[3]*scale);}
         else fallbackBat(size,frame);
@@ -162,8 +191,8 @@
     }
     return {available:!!ctx,duration:DURATION,sample,paint,get backdrop(){return backdrop;},
       paintLayer,emissionPatches,
-      getStats:()=>({particles:motes.length,bats:bats.length,frames:[...lastFrames],passes:[...passOrder],phase:lastPhase,painted,disposed,color:valid,imagesReady:images.length===3&&images.every(image=>image.complete&&image.naturalWidth>0)}),
-      destroy(){if(disposed)return;disposed=true;images.forEach(image=>{image.onload=null;image.onerror=null;});}};
+      getStats:()=>({particles:motes.length,bats:bats.length,frames:[...lastFrames],passes:[...passOrder],phase:lastPhase,painted,disposed,color:valid,imagesReady:images.length===3&&images.every(image=>image?.complete&&image.naturalWidth>0)}),
+      destroy(){if(disposed)return;disposed=true;flockCache=[];ownedImages.forEach(image=>{image.onload=null;image.onerror=null;});}};
   }
   return {create,sample,motePosition,groundOrigin,batPosition,batFrames:BAT_FRAMES,duration:DURATION,revealAt:REVEAL_AT};
 });

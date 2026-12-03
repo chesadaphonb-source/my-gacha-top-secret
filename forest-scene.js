@@ -37,6 +37,12 @@
     const habitat=Habitat.create(width,height,{random});
     const imageHandlers = [], actors = habitat.actors, flies = [], leaves = [], mist = [];
     function load(src) {
+      const cache=options.assets||env.WishAssets;
+      if(cache){
+        const image=cache.get(src);
+        cache.load(src).then(()=>{if(!disposed&&!running)paint(0,lastSettings);},()=>{if(!disposed)options.onAssetError?.(src);});
+        return image;
+      }
       if (!env.Image) return null;
       const image = new env.Image();
       image.onload = () => { if (!disposed && !running) paint(0,lastSettings); };

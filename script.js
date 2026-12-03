@@ -63,6 +63,7 @@
     $('scenicHeading').textContent = forest ? 'FOREST OBSERVATION' : 'OBSERVATION DECK';
     $('scenicHint').textContent = forest ? 'พักชมสัตว์และธรรมชาติในลานป่า' : 'ขยับเมาส์เพื่อมองรอบยาน';
     $('themeForest').checked = forest; $('themeSpace').checked = !forest;
+    window.WishAssets?.prepare(appearance.theme).catch(()=>{});
     $('sceneSpeed').value = String(appearance.speed);
     $('speedReadout').textContent = appearance.speed < 1 ? 'นุ่มนวล' : appearance.speed > 1 ? 'คึกคัก' : 'ปกติ';
     $('sceneSpeedButton').textContent = fastCruise ? 'กลับสู่ความเร็วปกติ' : 'เพิ่มความเร็วฉาก';
@@ -185,6 +186,7 @@
     $('previewButton').disabled = unavailable || !prize;
     $('drawButton').disabled = controlsOff || !count || state.participants.length < count;
     $('prizeSelect').disabled = unavailable;
+    for (const id of ['themeForest', 'themeSpace']) $(id).disabled = unavailable;
     $('selectedName').textContent = prize?.name || 'เพิ่มรางวัลเพื่อเริ่มต้น';
     document.querySelector('.draw-panel').style.setProperty('--prize-color', prize?.color || '#8b5cf6');
     $('drawCount').textContent = fmt(count); $('poolCount').textContent = fmt(state.participants.length);
@@ -353,9 +355,31 @@
     const names = ['นักเดินทางแห่งแสง', 'ผู้ค้นพบดาวดวงใหม่', 'นักสะสมความโชคดี', 'ผู้พิทักษ์ทางช้างเผือก', 'นักสำรวจจักรวาล', 'เจ้าของคำอธิษฐาน'];
     return { id: 'preview', at: new Date().toISOString(), prize: clone(prize), winners: names.slice(0, Math.min(prize.count, 6)).map((name, i) => ({ id: `DEMO-${String(i + 1).padStart(3, '0')}`, name, details: [{ label: 'ข้อมูล', value: 'รายชื่อจำลองสำหรับ Preview' }] })) };
   }
+  async function prepareFlightAssets() {
+    if (!window.WishAssets?.prepare || window.WishAssets.isReady?.(appearance.theme) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    busy = true; render(); $('assetPreparation').hidden = false;
+    try {
+      await window.WishAssets.prepare(appearance.theme, ({ completed, total }) => {
+        $('assetPreparationText').textContent = `กำลังเตรียมฉาก… ${fmt(completed)} / ${fmt(total)}`;
+        $('assetPreparationProgress').value = total ? completed / total * 100 : 0;
+      });
+    } finally {
+      busy = false; $('assetPreparation').hidden = true; render();
+      if (pendingSync && !dialogBusy) { pendingSync = false; await syncState(); }
+    }
+  }
+  async function startPreview() {
+    if (busy || showing || !selectedPrize()) return;
+    await prepareFlightAssets();
+    const prize = selectedPrize();
+    if (!busy && !showing && prize) showFlight(demoDraw(prize), true);
+  }
   async function startDraw() {
     if (locked || busy || showing) return;
-    const prize = selectedPrize(), count = C.remaining(state, prize);
+    await prepareFlightAssets();
+    if (locked || busy || showing) return;
+    const prize = selectedPrize(); if (!prize) return;
+    const count = C.remaining(state, prize);
     if (!count || state.participants.length < count) return;
     const result = await formDialog({ title: 'พร้อมเปิดรายชื่อผู้โชคดีแล้ว?', description: `${prize.name}\nสุ่ม ${fmt(count)} คน จากผู้มีสิทธิ์ ${fmt(state.participants.length)} คน\nเมื่อยืนยันจะบันทึกผลและตัดสิทธิ์ทันที แม้ข้ามแอนิเมชันหรือรีเฟรชหน้า`, confirm: 'ยืนยันและเริ่มสุ่ม',
       submit: async () => {
@@ -691,7 +715,7 @@
   $('addPrizeButton').addEventListener('click', () => editPrize());
   $('prizeSelect').addEventListener('change', event => selectPrize(event.target.value));
   $('drawButton').addEventListener('click', () => startDraw().catch(error => toast(error.message, true)));
-  $('previewButton').addEventListener('click', () => { if (!busy && !showing && selectedPrize()) showFlight(demoDraw(selectedPrize()), true); });
+  $('previewButton').addEventListener('click', () => startPreview().catch(error => toast(error.message, true)));
   $('lastResultButton').addEventListener('click', () => { if (!busy && !showing && state.draws.length) showFlight(state.draws.at(-1), false, true); });
   $('lockButton').addEventListener('click', () => handleLock().catch(error => toast(error.message, true)));
   $('sheetSettingsButton').addEventListener('click', () => configureSheets().catch(error => toast(error.message, true)));
