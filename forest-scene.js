@@ -32,7 +32,7 @@
     const camera={x:0,y:0,targetX:0,targetY:0};
     let renderOrder=[];
     let duskImage=null,duskBlend=0;
-    let nightBlend=0;
+    let nightBlend=0,nightImage=null,moonlightBlend=0;
     let lastSettings={};
     const habitat=Habitat.create(width,height,{random});
     const imageHandlers = [], actors = habitat.actors, flies = [], leaves = [], mist = [];
@@ -74,10 +74,11 @@
         const offset=Math.sin(time*1.8+y*.16)*1.2+Math.sin(time*.8+y*.06)*.45;
         ctx.drawImage(background,0,y+offset,380,3,0,y,380,3);
         if(duskBlend>0){ctx.save();ctx.globalAlpha=duskBlend;ctx.drawImage(duskImage,0,(y+offset)/Habitat.height*duskImage.naturalHeight,380/Habitat.width*duskImage.naturalWidth,3/Habitat.height*duskImage.naturalHeight,0,y,380,3);ctx.restore();}
+        if(moonlightBlend>0){ctx.save();ctx.globalAlpha=moonlightBlend;ctx.drawImage(nightImage,0,(y+offset)/Habitat.height*nightImage.naturalHeight,380/Habitat.width*nightImage.naturalWidth,3/Habitat.height*nightImage.naturalHeight,0,y,380,3);ctx.restore();}
       }
       for(let i=0;i<24;i++){
         const y=554+i*4.7,x=40+(i*47)%270+Math.sin(time*.7+i)*4;
-        ctx.globalAlpha=.10+(Math.sin(time*1.4+i)+1)*.10;ctx.strokeStyle=i%3?'#fff8cc':'#bbd7c1';ctx.lineWidth=.7;
+        ctx.globalAlpha=.10+(Math.sin(time*1.4+i)+1)*.10;ctx.strokeStyle=moonlightBlend>.5?(i%3?'#d7efff':'#8bbbdc'):(i%3?'#fff8cc':'#bbd7c1');ctx.lineWidth=.7;
         ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+5,y+Math.sin(time+i),x+12+i%4*3,y);ctx.stroke();
       }
       const rings=[{x:167,y:585},{x:89,y:630}];
@@ -102,7 +103,7 @@
     function worldSpace(){const view=habitat.view;ctx.translate(view.x,view.y);ctx.scale(view.scale,view.scale);}
     function paintDistance(){
       ctx.save();worldSpace();
-      ctx.globalAlpha=1-duskBlend*.7;
+      ctx.globalAlpha=(1-duskBlend*.7)*(1-moonlightBlend);
       const haze=ctx.createLinearGradient(0,420,0,720);
       haze.addColorStop(0,'rgba(247,235,183,.03)');haze.addColorStop(.4,'rgba(247,235,183,.12)');haze.addColorStop(1,'rgba(247,235,183,0)');
       ctx.fillStyle=haze;ctx.fillRect(0,420,Habitat.width,300);ctx.restore();
@@ -132,6 +133,7 @@
       points.forEach((p,i)=>{const next=points[(i+1)%points.length];ctx.quadraticCurveTo(p[0],p[1],(p[0]+next[0])/2,(p[1]+next[1])/2);});ctx.closePath();ctx.clip();
       ctx.drawImage(background,0,0,Habitat.width,Habitat.height,0,0,Habitat.width,Habitat.height);
       if(duskBlend>0){ctx.globalAlpha=duskBlend;ctx.drawImage(duskImage,0,0,duskImage.naturalWidth,duskImage.naturalHeight,0,0,Habitat.width,Habitat.height);}
+      if(moonlightBlend>0){ctx.globalAlpha=moonlightBlend;ctx.drawImage(nightImage,0,0,nightImage.naturalWidth,nightImage.naturalHeight,0,0,Habitat.width,Habitat.height);}
       ctx.restore();
     }
     function paintAnimal(actor){
@@ -158,7 +160,7 @@
         const frames=SLEEP_FRAMES[actor.type],pose=Math.min(2,actor.sleepProgress*2),first=Math.floor(pose),blend=pose-first,scale=bodyHeight/frames[0][3];
         const breath=1+Math.sin(time*1.6+actor.phase)*.012*actor.sleepProgress;
         const drawPose=(i,alpha)=>{if(alpha<=0)return;const f=frames[i],anchor=(i+.5)*sleepAtlas.naturalWidth/3;
-          ctx.save();ctx.translate(x,baseline);ctx.scale(actor.direction,breath);ctx.globalAlpha=alpha*(.90+depth*.10)*Math.min(1,actor.sleepProgress/.15);ctx.filter=`saturate(${.82+depth*.16}) brightness(${.86+depth*.08})`;
+          ctx.save();ctx.translate(x,baseline);ctx.scale(actor.direction,breath);ctx.globalAlpha=alpha*(.90+depth*.10)*Math.min(1,actor.sleepProgress/.15);ctx.filter=`saturate(${.82+depth*.16-moonlightBlend*.2}) brightness(${(.86+depth*.08)*(1-moonlightBlend*.22)})`;
           ctx.drawImage(sleepAtlas,f[0],f[1],f[2],f[3],(f[0]-anchor)*scale,-f[3]*scale,f[2]*scale,f[3]*scale);ctx.restore();};
         drawPose(first,1-blend);if(first<2)drawPose(first+1,blend);
       }
@@ -179,7 +181,7 @@
         for(let side=0;side<2;side++){
           const sway=Math.sin(time*.5+side*1.7)*.009;
           ctx.save();ctx.translate(side?width+12:-12,height+12);ctx.translate(-camera.x*7,-camera.y*4);ctx.rotate(side?-sway:sway);
-          ctx.filter='saturate(.97)';ctx.drawImage(foreground,side*cell,0,cell,foreground.naturalHeight,side?-fw:0,-fh,fw,fh);ctx.restore();
+          ctx.filter=`saturate(${.97-moonlightBlend*.25}) brightness(${1-moonlightBlend*.4})`;ctx.drawImage(foreground,side*cell,0,cell,foreground.naturalHeight,side?-fw:0,-fh,fw,fh);ctx.restore();
         }
       }
       const shade=ctx.createRadialGradient(width*.5,height*.50,height*.28,width*.5,height*.50,Math.max(width,height)*.70);
@@ -193,6 +195,8 @@
       duskImage=settings.backdrop?.complete&&settings.backdrop.naturalWidth?settings.backdrop:null;
       duskBlend=duskImage?Math.max(0,Math.min(1,Number(settings.dusk)||0)):0;
       nightBlend=Math.max(0,Math.min(1,Number(settings.night)||0));
+      nightImage=settings.nightBackdrop?.complete&&settings.nightBackdrop.naturalWidth?settings.nightBackdrop:null;
+      moonlightBlend=nightImage?Math.max(0,Math.min(1,Number(settings.moonlight)||0)):0;
       actors.forEach((actor,i)=>{actor.sleepProgress=Math.max(0,Math.min(1,(nightBlend-.10-i*.035)/.50));});
       time += dt;
       const follow=1-Math.exp(-dt*4);camera.x+=(camera.targetX-camera.x)*follow;camera.y+=(camera.targetY-camera.y)*follow;
@@ -200,6 +204,7 @@
         const scale=Math.max(width/background.naturalWidth,height/background.naturalHeight), w=background.naturalWidth*scale, h=background.naturalHeight*scale;
         ctx.drawImage(background,(width-w)/2,(height-h)/2,w,h);
         if(duskBlend>0){ctx.save();ctx.globalAlpha=duskBlend;ctx.drawImage(duskImage,(width-w)/2,(height-h)/2,w,h);ctx.restore();}
+        if(moonlightBlend>0){ctx.save();ctx.globalAlpha=moonlightBlend;ctx.drawImage(nightImage,(width-w)/2,(height-h)/2,w,h);ctx.restore();}
       } else {
         const sky=ctx.createLinearGradient(0,0,0,height);sky.addColorStop(0,'#bcd8d4');sky.addColorStop(.55,'#e5e6af');sky.addColorStop(.56,'#a6bc69');sky.addColorStop(1,'#55743e');ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
       }

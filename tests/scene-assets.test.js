@@ -23,14 +23,15 @@ function rig(){
 test('concurrent preparations share images and wait for decoding before reporting readiness',async()=>{
   const r=rig(),progress=[];let ready=false;
   const warm=r.cache.prepare('forest'),foreground=r.cache.prepare('forest',p=>progress.push(p)).then(()=>{ready=true;});
-  assert.equal(r.images.length,8);assert.equal(r.cache.isReady('forest'),false);
+  const count=Assets.files.forest.length;
+  assert.equal(r.images.length,count);assert.equal(r.cache.isReady('forest'),false);
   r.images.forEach(image=>image.loaded());await flush();
   assert.equal(ready,false);assert.equal(r.cache.isReady('forest'),false);assert.ok(r.images.every(image=>image.decodes===1));
-  r.images.slice(0,7).forEach(image=>image.decoded());await flush();assert.equal(ready,false);
-  r.images[7].decoded();await Promise.all([warm,foreground]);
+  r.images.slice(0,count-1).forEach(image=>image.decoded());await flush();assert.equal(ready,false);
+  r.images[count-1].decoded();await Promise.all([warm,foreground]);
   assert.equal(ready,true);assert.equal(r.cache.isReady('forest'),true);assert.equal(r.timers.size,0);
-  assert.deepEqual(progress.at(-1),{loaded:8,failed:0,completed:8,total:8});
-  await r.cache.prepare('forest');assert.equal(r.images.length,8);assert.ok(r.images.every(image=>image.requests===1));
+  assert.deepEqual(progress.at(-1),{loaded:count,failed:0,completed:count,total:count});
+  await r.cache.prepare('forest');assert.equal(r.images.length,count);assert.ok(r.images.every(image=>image.requests===1));
   await assert.rejects(r.cache.load('https://example.com/tracker.png'),/Unknown/);
 });
 
@@ -38,8 +39,8 @@ test('failed preparations retry only the failed image and retain cached decoded 
   const r=rig(),progress=[],first=r.cache.prepare('forest',p=>progress.push(p));
   const rejected=assert.rejects(first,/ยังไม่ได้สุ่มรางวัล/);
   const failed=r.images[0];failed.failed();await r.finish(r.images.slice(1));await rejected;
-  assert.equal(r.cache.getStats().ready,7);assert.equal(progress.at(-1).failed,1);
-  const retry=r.cache.prepare('forest');assert.equal(r.images.length,8);assert.equal(r.cache.get(Assets.files.forest[0]),failed);
+  assert.equal(r.cache.getStats().ready,Assets.files.forest.length-1);assert.equal(progress.at(-1).failed,1);
+  const retry=r.cache.prepare('forest');assert.equal(r.images.length,Assets.files.forest.length);assert.equal(r.cache.get(Assets.files.forest[0]),failed);
   assert.equal(failed.requests,2);assert.ok(r.images.slice(1).every(image=>image.requests===1));
   await r.finish([failed]);await retry;assert.equal(r.cache.isReady('forest'),true);
 });
@@ -56,6 +57,6 @@ test('decode errors and timeouts settle cleanly and a late callback cannot mark 
 test('destroying a renderer leaves shared image loading intact for another renderer',async()=>{
   const r=rig(),canvas={getContext:()=>({})};
   const first=Reveal.create(canvas,{environment:r.env,assets:r.cache}),second=Reveal.create(canvas,{environment:r.env,assets:r.cache});
-  assert.equal(r.images.length,3);first.destroy();assert.ok(r.images.every(image=>typeof image.onload==='function'));
-  await r.finish();assert.equal(second.getStats().imagesReady,true);second.destroy();assert.equal(r.cache.getStats().ready,3);
+  assert.equal(r.images.length,4);first.destroy();assert.ok(r.images.every(image=>typeof image.onload==='function'));
+  await r.finish();assert.equal(second.getStats().imagesReady,true);second.destroy();assert.equal(r.cache.getStats().ready,4);
 });

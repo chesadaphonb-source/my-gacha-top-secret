@@ -515,13 +515,13 @@
     function frame(now) {
       if (stopped) return;
       const elapsed = Math.max(0,(now-start)/1000);
-      const state = effects?.sample(elapsed) || { progress: Math.min(1,elapsed/23), phase: elapsed<6?0:elapsed<12?1:elapsed<18?2:elapsed<21.5?3:4, sunset: Math.min(1,elapsed/3), night: Math.max(0,Math.min(1,(elapsed-3.2)/7.3)), fog: .025, reveal: elapsed>=23 };
+      const state = effects?.sample(elapsed) || { progress: Math.min(1,elapsed/23), phase: elapsed<6?0:elapsed<12?1:elapsed<18?2:elapsed<21.5?3:4, sunset: Math.min(1,elapsed/3), night: Math.max(0,Math.min(1,(elapsed-3.2)/7.3)), moonlight: Math.max(0,Math.min(1,(elapsed-7)/5)), fog: .025, reveal: elapsed>=23 };
       if (state.reveal && !isRevealed()) reveal();
       const revealed = isRevealed();
       if (revealed && revealedAt === null) revealedAt = now;
       const age = revealedAt === null ? 0 : (now-revealedAt)/1000;
       const layers=effects?.paintLayer?{far:()=>effects.paintLayer('far',elapsed,{revealed,age}),mid:()=>effects.paintLayer('mid',elapsed,{revealed,age})}:null;
-      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: revealed?1:(state.night||0), backdrop: effects?.backdrop, dusk: revealed ? 1 : state.sunset, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
+      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: revealed?1:(state.night||0), backdrop: effects?.backdrop, nightBackdrop: effects?.nightBackdrop, moonlight: revealed?1:(state.moonlight||0), dusk: revealed ? 1 : state.sunset, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
       effects?.paint(elapsed, { revealed, age, layered: !!layers });
       if(!revealed && state.phase!==phase){phase=state.phase;$('flightPhase').textContent=phases[phase][0];$('flightTitle').textContent=phases[phase][1];}
       $('flightProgress').style.width = `${revealed ? 100 : state.progress*100}%`;

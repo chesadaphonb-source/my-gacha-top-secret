@@ -14,7 +14,7 @@
   function sample(seconds){
     const t=Math.max(0,Number.isFinite(seconds)?seconds:0);
     return {progress:clamp(t/REVEAL_AT),phase:t<6?0:t<12?1:t<18?2:t<21.5?3:4,
-      sunset:smooth(0,3,t),night:smooth(3.2,10.5,t),rise:smooth(6,12,t),
+      sunset:smooth(0,3,t),night:smooth(3.2,10.5,t),moonlight:smooth(7,12,t),rise:smooth(6,12,t),
       cover:smooth(10,14.5,t)*(1-smooth(18,22.7,t)),chase:smooth(18,22.7,t),
       fog:.025*smooth(4,9,t),reveal:t>=REVEAL_AT};
   }
@@ -81,13 +81,16 @@
       orbitRate:1.5+random()*.9,clockwise:i%3!==0,radius:.78+random()*.36,arrival:random()*.5-.25,departure:random()*.5-.25,flutter:random()*TAU,wingRate:9.5+random()*5}));
     const clouds=Array.from({length:8},(_,i)=>({x:(i%4+.5)/4,y:(Math.floor(i/4)+.5)/2,phase:random()*TAU}));
     const images=[],ownedImages=[];let disposed=false,lastPhase=-1,painted=0,lastFrames=[],skippedReveal=null,passOrder=[],flockCache=[],flockTime=-1,flockWidth=0,flockHeight=0;
+    let skyStats={stars:0,moonlight:0};
     function load(src){
       const cache=options.assets||env.WishAssets;
       if(cache){const image=cache.get(src);images.push(image);cache.load(src).catch(()=>{if(!disposed)options.onAssetError?.(src);});return image;}
       if(!env.Image)return null;
       const image=new env.Image();image.onerror=()=>{if(!disposed)options.onAssetError?.(src);};images.push(image);ownedImages.push(image);image.src=src;return image;
     }
-    const backdrop=load('assets/forest-sunset-v1.png'),atlases=[load('assets/forest-bats-v1.png'),load('assets/forest-bats-extra-v1.png')];
+    const backdrop=load('assets/forest-sunset-v1.png'),nightBackdrop=load('assets/forest-night-v1.png'),atlases=[load('assets/forest-bats-v1.png'),load('assets/forest-bats-extra-v1.png')];
+    // These sky coordinates match the night painting and avoid the branches, hills and meadow.
+    const stars=[[989,40],[1012,84],[907,122],[1276,172],[1188,202],[809,205],[915,261],[736,300]];
     // Cache a soft glow once on browsers; test/no-canvas environments use the gradient fallback.
     const flare=env.document?.createElement?.('canvas'),flareCtx=flare?.getContext?.('2d');
     if(flareCtx){flare.width=64;flare.height=64;const g=flareCtx.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,240,174,.82)');g.addColorStop(.15,'rgba(255,220,111,.38)');g.addColorStop(1,'rgba(255,205,90,0)');flareCtx.fillStyle=g;flareCtx.fillRect(0,0,64,64);}
@@ -99,8 +102,9 @@
       ctx.beginPath();ctx.arc(x,y,size,0,TAU);ctx.fillStyle=warm(alpha);ctx.fill();
     }
     function evening(seconds,state,width,height){
+      const moonlight=state.moonlight||0;
       const sky=ctx.createLinearGradient(0,0,0,height);
-      sky.addColorStop(0,`rgba(26,21,57,${state.night*.45})`);sky.addColorStop(.5,`rgba(124,58,56,${state.sunset*.11})`);sky.addColorStop(1,`rgba(4,24,25,${state.night*.43})`);
+      sky.addColorStop(0,`rgba(10,20,48,${state.night*(.45-moonlight*.3)})`);sky.addColorStop(.5,`rgba(124,58,56,${state.sunset*.11*(1-moonlight)})`);sky.addColorStop(1,`rgba(4,24,25,${state.night*(.43-moonlight*.28)})`);
       ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
       // The disc descends into the distant hills; clipping keeps it behind the horizon.
       if(seconds>.9&&seconds<6.2){
@@ -110,6 +114,21 @@
         const glow=ctx.createRadialGradient(x,y,0,x,y,95);glow.addColorStop(0,`rgba(255,174,87,${alpha*.65})`);glow.addColorStop(1,'rgba(255,150,70,0)');ctx.fillStyle=glow;ctx.fillRect(x-95,y-95,190,190);
         ctx.beginPath();ctx.arc(x,y,25,0,TAU);ctx.fillStyle=`rgba(255,209,132,${alpha})`;ctx.fill();ctx.restore();
       }
+    }
+    function nightSky(seconds,moonlight,width,height){
+      skyStats={stars:0,moonlight};if(moonlight<=0)return;
+      const view=Habitat.cover(width,height);
+      ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.scale,view.scale);ctx.globalCompositeOperation='lighter';
+      stars.forEach(([x,y],i)=>{
+        const screenX=view.x+x*view.scale,screenY=view.y+y*view.scale;
+        if(screenX<0||screenX>width||screenY<0||screenY>height)return;
+        skyStats.stars++;
+        const shimmer=.30+.22*Math.sin(seconds*(.5+i*.035)+i*1.9),radius=i%3===0?1.45:.85;
+        ctx.fillStyle=`rgba(202,226,255,${moonlight*shimmer})`;ctx.beginPath();ctx.arc(x,y,radius,0,TAU);ctx.fill();
+        if(i%3===0){ctx.fillRect(x-.35,y-3.4,.7,6.8);ctx.fillRect(x-3.4,y-.35,6.8,.7);}
+      });
+      const glow=ctx.createRadialGradient(1087,185,24,1087,185,85),alpha=moonlight*(.045+Math.sin(seconds*.35)*.008);
+      glow.addColorStop(0,`rgba(202,226,255,${alpha})`);glow.addColorStop(1,'rgba(202,226,255,0)');ctx.fillStyle=glow;ctx.fillRect(1002,100,170,170);ctx.restore();
     }
     function swarmVeil(seconds,state,width,height){
       if(seconds<6)return;
@@ -172,26 +191,28 @@
       if(!settings.layered){lastFrames=[];passOrder=[];}
       ctx.save();
       if(settings.revealed){
-        evening(REVEAL_AT,{sunset:1,night:1},width,height);
+        evening(REVEAL_AT,{sunset:1,night:1,moonlight:1},width,height);
+        if(!settings.layered)nightSky(seconds,1,width,height);
         if(skippedReveal===null)skippedReveal=seconds<REVEAL_AT;
         const age=Math.max(0,settings.age||0),skipped=skippedReveal;
         if(!skipped)flock(seconds,width,height,1-smooth(0,1.3,age),settings.layered?'near':'all');else lastFrames=[];
         afterglow(age,width,height,skipped);passOrder.push('near');ctx.restore();return;
       }
-      evening(seconds,state,width,height);swarmVeil(seconds,state,width,height);swarmParticles(seconds,width,height,settings.layered?'near':'all');flock(seconds,width,height,1,settings.layered?'near':'all');passOrder.push('near');
+      evening(seconds,state,width,height);if(!settings.layered)nightSky(seconds,state.moonlight,width,height);swarmVeil(seconds,state,width,height);swarmParticles(seconds,width,height,settings.layered?'near':'all');flock(seconds,width,height,1,settings.layered?'near':'all');passOrder.push('near');
       ctx.restore();
     }
     function paintLayer(layer,seconds,settings={}){
       if(disposed||!ctx)return;if(layer==='far'){lastFrames=[];passOrder=[];}passOrder.push(layer);
+      if(layer==='far')nightSky(seconds,settings.revealed?1:sample(seconds).moonlight,env.innerWidth||1280,env.innerHeight||720);
       if(settings.revealed){if(seconds>=REVEAL_AT&&skippedReveal!==true)flock(seconds,env.innerWidth||1280,env.innerHeight||720,1-smooth(0,1.3,settings.age||0),layer);return;}
       const width=env.innerWidth||1280,height=env.innerHeight||720;swarmParticles(seconds,width,height,layer);flock(seconds,width,height,1,layer);
     }
     function emissionPatches(){
       return roots.map(root=>{const origin=groundOrigin(root,env.innerWidth||1280,env.innerHeight||720);return{x:origin.worldX,y:origin.worldY+2,width:32+root.depth*22,height:5+root.depth*7};});
     }
-    return {available:!!ctx,duration:DURATION,sample,paint,get backdrop(){return backdrop;},
+    return {available:!!ctx,duration:DURATION,sample,paint,get backdrop(){return backdrop;},get nightBackdrop(){return nightBackdrop;},
       paintLayer,emissionPatches,
-      getStats:()=>({particles:motes.length,bats:bats.length,frames:[...lastFrames],passes:[...passOrder],phase:lastPhase,painted,disposed,color:valid,imagesReady:images.length===3&&images.every(image=>image?.complete&&image.naturalWidth>0)}),
+      getStats:()=>({particles:motes.length,bats:bats.length,frames:[...lastFrames],passes:[...passOrder],phase:lastPhase,painted,disposed,color:valid,sky:{...skyStats},imagesReady:images.length===4&&images.every(image=>image?.complete&&image.naturalWidth>0)}),
       destroy(){if(disposed)return;disposed=true;flockCache=[];ownedImages.forEach(image=>{image.onload=null;image.onerror=null;});}};
   }
   return {create,sample,motePosition,groundOrigin,batPosition,batFrames:BAT_FRAMES,duration:DURATION,revealAt:REVEAL_AT};

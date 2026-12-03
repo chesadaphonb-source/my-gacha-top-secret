@@ -61,12 +61,13 @@ test('HTTP server integrates with receiver and blocks cross-origin requests and 
   assert.equal((await fetch(base)).status, 200); assert.equal((await fetch(base + '/sheet-sync.js')).status, 200); assert.equal((await fetch(base + '/space-scene.js')).status, 200); assert.equal((await fetch(base + '/apps-script/Code.gs')).status, 404);
   for (const file of ['/appearance.js', '/forest-habitat.js', '/forest-scene.js', '/forest-reveal.js']) assert.equal((await fetch(base + file)).status, 200);
   const health = await (await fetch(base + '/__health')).json(); assert.equal(health.app, 'cosmic-wish-local'); assert.equal(health.version, 2);
-  for (const file of ['/assets/cockpit-frame-v1.png', '/assets/pilot-seat-v1.png', '/assets/forest-clearing-v1.png', '/assets/forest-animals-v2.png', '/assets/forest-drinking-v1.png', '/assets/forest-foreground-v1.png', '/assets/forest-sunset-v1.png', '/assets/forest-bats-v1.png', '/assets/forest-bats-extra-v1.png', '/assets/forest-sleep-v1.png']) {
+  for (const file of ['/assets/cockpit-frame-v1.png', '/assets/pilot-seat-v1.png', '/assets/forest-clearing-v1.png', '/assets/forest-animals-v2.png', '/assets/forest-drinking-v1.png', '/assets/forest-foreground-v1.png', '/assets/forest-sunset-v1.png', '/assets/forest-night-v1.png', '/assets/forest-bats-v1.png', '/assets/forest-bats-extra-v1.png', '/assets/forest-sleep-v1.png']) {
     const image = await fetch(base + file); assert.equal(image.status, 200); assert.equal(image.headers.get('content-type'), 'image/png');
-    const bytes = Buffer.from(await image.arrayBuffer()); assert.equal(bytes.subarray(1, 4).toString(), 'PNG'); assert.equal(bytes[25], file.includes('forest-clearing')||file.includes('forest-sunset') ? 2 : 6);
+    const bytes = Buffer.from(await image.arrayBuffer()); assert.equal(bytes.subarray(1, 4).toString(), 'PNG'); assert.equal(bytes[25], file.includes('forest-clearing')||file.includes('forest-sunset')||file.includes('forest-night') ? 2 : 6);
   }
   assert.equal((await fetch(base + '/assets/image-prompts.json')).status, 404);
   assert.equal((await fetch(base + '/assets/forest-image-prompts.json')).status, 404);
+  assert.equal((await fetch(base + '/assets/forest-moonlit-v1-prompts.json')).status, 404);
   for (const file of ['/serve.js', '/sheet-proxy.js', '/launch.js']) assert.equal((await fetch(base + file)).status, 404);
   assert.equal((await send('https://evil.test')).status, 403); assert.equal(outgoing, 0);
   assert.equal((await send(base, 'https://evil.test')).status, 502); assert.equal(outgoing, 0);

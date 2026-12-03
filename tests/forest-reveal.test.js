@@ -17,7 +17,7 @@ function rig(width=1280,height=800){
 }
 test('sunset, rising swarm, full-screen veil and bat chase finish before the slower result reveal',()=>{
   const phases=new Set();
-  for(let t=0;t<=Reveal.duration;t+=.025){const state=Reveal.sample(t);phases.add(state.phase);for(const key of ['sunset','night','rise','cover','chase','fog','progress'])assert.ok(state[key]>=0&&state[key]<=1);if(t<Reveal.revealAt)assert.equal(state.reveal,false);}
+  for(let t=0;t<=Reveal.duration;t+=.025){const state=Reveal.sample(t);phases.add(state.phase);for(const key of ['sunset','night','moonlight','rise','cover','chase','fog','progress'])assert.ok(state[key]>=0&&state[key]<=1);if(t<Reveal.revealAt)assert.equal(state.reveal,false);}
   assert.equal(phases.size,5);assert.ok(Reveal.revealAt>=20&&Reveal.revealAt<=25);assert.ok(Reveal.sample(16).cover>.9);assert.equal(Reveal.sample(6).rise,0);assert.equal(Reveal.sample(12).night,1);assert.equal(Reveal.sample(Reveal.revealAt).cover,0);assert.equal(Reveal.sample(Reveal.revealAt).chase,1);assert.equal(Reveal.sample(Reveal.revealAt).reveal,true);assert.equal(Reveal.sample(NaN).progress,0);
 });
 test('sunset, swarm, all six bat frames and afterglow draw finite geometry and release image handlers',()=>{
@@ -27,7 +27,7 @@ test('sunset, swarm, all six bat frames and afterglow draw finite geometry and r
   assert.equal(r.spriteFrames.size,6);assert.equal(effect.getStats().imagesReady,true);
   effect.paint(23.1,{revealed:true,age:.1});effect.paint(25,{revealed:true,age:2});
   assert.ok(r.draws>1000);assert.ok(r.styles.some(style=>style.includes('234,179,8')));assert.equal(r.stack.length,0);assert.equal(r.ctx.globalCompositeOperation,'source-over');assert.equal(r.ctx.globalAlpha,1);
-  const arcs=r.arcs;effect.paint(27,{revealed:true,age:4});assert.equal(r.arcs,arcs);const before=r.draws;effect.destroy();effect.paint(4);assert.equal(r.draws,before);assert.equal(effect.getStats().disposed,true);assert.ok(r.images.every(image=>image.onerror===null&&image.onload===null));
+  const arcs=r.arcs;effect.paint(27,{revealed:true,age:4});assert.equal(r.arcs-arcs,effect.getStats().sky.stars);const before=r.draws;effect.destroy();effect.paint(4);assert.equal(r.draws,before);assert.equal(effect.getStats().disposed,true);assert.ok(r.images.every(image=>image.onerror===null&&image.onload===null));
 });
 test('fireflies rise across the screen and flee left-to-right ahead of the bat flock',()=>{
   const p={u:.1,v:.3,delay:.2,depth:.6,phase:0},right={...p,u:.9};
@@ -112,4 +112,17 @@ test('rendered banking eases through tight turns without synchronizing the flock
     if(previous)angles.forEach((angle,i)=>{maxChange=Math.max(maxChange,Math.abs(angle-previous[i]));});previous=angles;
   }
   assert.ok(maxChange<.15);assert.ok(distinctBanks>8);effect.destroy();
+});
+
+test('sunset fades into moonlight before bats emerge, with persistent sky stars after the result',()=>{
+  assert.equal(Reveal.sample(6).moonlight,0);assert.ok(Reveal.sample(9).moonlight>0&&Reveal.sample(9).moonlight<1);assert.equal(Reveal.sample(12).moonlight,1);
+  const r=rig(),effect=Reveal.create(r.canvas,{environment:r.environment});
+  assert.equal(effect.nightBackdrop.src,'assets/forest-night-v1.png');
+  assert.equal(effect.nightBackdrop.naturalWidth,effect.backdrop.naturalWidth);assert.equal(effect.nightBackdrop.naturalHeight,effect.backdrop.naturalHeight);
+  effect.paint(5);assert.equal(effect.getStats().sky.stars,0);
+  effect.paintLayer('far',18);assert.equal(effect.getStats().sky.moonlight,1);assert.equal(effect.getStats().sky.stars,8);
+  effect.paint(27,{revealed:true,age:4});assert.equal(effect.getStats().sky.moonlight,1);assert.equal(effect.getStats().sky.stars,8);
+  r.environment.innerWidth=390;r.environment.innerHeight=844;
+  effect.paintLayer('far',18);assert.ok(effect.getStats().sky.stars>0&&effect.getStats().sky.stars<8);
+  assert.equal(r.stack.length,0);assert.equal(r.ctx.globalCompositeOperation,'source-over');effect.destroy();
 });

@@ -53,6 +53,18 @@ test('sunset backdrop stays aligned with the meadow, water and foreground boulde
  assert.equal(r.ctx.globalAlpha,1);scene.destroy();
 });
 
+test('moonlit background, water and boulders share the same geometry and cool the foreground sprites',()=>{
+ const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false});
+ const sunset=new r.env.Image(),night=new r.env.Image();sunset.src='assets/forest-sunset-v1.png';night.src='assets/forest-night-v1.png';
+ r.calls.length=0;scene.paint(0,{backdrop:sunset,dusk:1,nightBackdrop:night,moonlight:1,night:1,ritual:true});
+ const base=r.calls.find(call=>call.src.includes('clearing')&&call.args.length===4),moonlit=r.calls.find(call=>call.src.includes('forest-night')&&call.args.length===4);
+ assert.deepEqual(moonlit.args,base.args);assert.equal(moonlit.alpha,1);
+ assert.ok(r.calls.some(call=>call.src.includes('forest-night')&&call.args.length===8&&call.args[3]===3));
+ assert.equal(r.calls.filter(call=>call.src.includes('forest-night')&&call.args.length===8&&call.args[2]===1672).length,2);
+ assert.ok(r.calls.filter(call=>call.src.includes('foreground')).every(call=>call.filter.includes('brightness(0.6)')));
+ assert.equal(r.ctx.globalAlpha,1);assert.equal(r.ctx.filter,'none');scene.destroy();
+});
+
 test('night settles every animal into a sleeping pose, freezes travel and resumes normal movement in daylight',()=>{
  const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false});scene.paint(.05);const positions=scene.getStats().actors.map(a=>[a.x,a.y]);
  scene.paint(.05,{night:.3});assert.ok(scene.getStats().postures.some(p=>p.posture==='settling'));
