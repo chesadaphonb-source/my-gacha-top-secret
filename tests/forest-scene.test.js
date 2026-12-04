@@ -219,8 +219,7 @@ function flightRig(reduced=false,initialNight=false){
  const $=key=>{if(!nodes.has(key))nodes.set(key,{style:{},getContext:()=>r.ctx});return nodes.get(key)};
  const source=fs.readFileSync(path.join(__dirname,'../script.js'),'utf8'),code=source.slice(source.indexOf('  function animateForest('),source.indexOf('  // One continuous canvas journey:')).trim();
  const context={$,window:{ForestScene:{create:(canvas,options)=>Forest.create(canvas,{...options,environment:r.env,random:r.random})},
-  ForestReveal:{create:(canvas,options)=>{const effect=require('../forest-reveal.js').create(canvas,{...options,environment:r.env,random:r.random});effects.push(effect);return effect;}},
-  ForestBirds:{create:(canvas,options)=>{const effect=require('../forest-birds.js').create(canvas,{...options,environment:r.env,random:r.random});effects.push(effect);return effect;}}},
+  ForestReveal:{create:(canvas,options)=>{const effect=require('../forest-reveal.js').create(canvas,{...options,environment:r.env,random:r.random});effects.push(effect);return effect;}}},
   performance:{now:()=>1000},matchMedia:()=>({matches:reduced}),requestAnimationFrame(fn){callbacks.set(++id,fn);return id},cancelAnimationFrame(key){callbacks.delete(key)},Math};
  const reveal=()=>{if(!revealed){revealed=true;reveals++;}};
  const stop=vm.runInNewContext('('+code+')',context)('#eab308',()=>revealed,reveal,initialNight);
@@ -249,16 +248,10 @@ test('a ceremony begun at night keeps its moonlit backdrop and stars from its fi
  f.tick(24000);assert.equal(f.reveals,1);f.stop();assert.equal(f.r.countListeners(),0);
 });
 
-test('day draws use only birds above the pond, keep daylight, and reveal after the flock has gone',()=>{
- const f=flightRig();f.tick(1000);assert.equal(f.$('flightPhase').textContent,'BIRDS OVER THE CLEARING');
+test('daytime preview uses the original sunset, fireflies and bats before revealing once',()=>{
+ const f=flightRig();f.tick(1000);assert.equal(f.$('flightPhase').textContent,'SUNSET OVER THE CLEARING');
  for(const now of [4000,7000,10000,14000,18000,22000,23999])f.tick(now);
- assert.equal(f.effects.length,1);assert.equal(f.effects[0].getStats().mode,'day');assert.equal(f.effects[0].getStats().bats,0);assert.equal(f.reveals,0);
- assert.ok(f.r.calls.some(call=>call.src.includes('forest-birds')));
- assert.ok(!f.r.calls.some(call=>call.src.includes('forest-night')||call.src.includes('forest-sunset')||call.src.includes('forest-bats')));
- f.tick(24000);assert.equal(f.reveals,1);assert.equal(f.effects[0].getStats().frames.length,0);f.stop();assert.equal(f.r.countListeners(),0);
-});
-
-test('skipping the daytime flock reveals once and prevents birds from starting later',()=>{
- const f=flightRig();f.tick(5000);f.skip();f.tick(5050);f.tick(14000);
- assert.equal(f.reveals,1);assert.equal(f.effects[0].getStats().phase,5);assert.equal(f.effects[0].getStats().frames.length,0);f.stop();
+ assert.equal(f.reveals,0);assert.equal(f.effects.length,1);assert.ok(f.effects[0].getStats().bats>0);assert.ok(f.effects[0].getStats().particles>0);
+ assert.ok(f.r.calls.some(call=>call.src.includes('forest-sunset')));assert.ok(f.r.calls.some(call=>call.src.includes('forest-bats')));
+ f.tick(24000);assert.equal(f.reveals,1);f.stop();assert.equal(f.r.countListeners(),0);
 });

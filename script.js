@@ -24,8 +24,7 @@
     $('nightModeButton').disabled=!ambientScene?.available||showing;
     $('nightModeButton').textContent=appearance.forestNight?'☀ กลับกลางวัน':'☾ ชมกลางคืน';
     $('nightModeButton').setAttribute('aria-pressed',String(!!appearance.forestNight));
-    $('previewButton').textContent=forest?(appearance.forestNight?'▷ Preview · ค้างคาวกลางคืน':'▷ Preview · นกกลางวัน'):'▷ Preview · วาร์ป';
-    $('previewSceneHint').textContent=forest?(appearance.forestNight?'สุ่มกลางคืน: หิ่งห้อยและค้างคาว':'สุ่มกลางวัน: ฝูงนกวนบ่อน้ำแล้วบินเข้าป่า'):'สุ่มธีมอวกาศ: เดินทางผ่านประตูวาร์ป';
+    $('previewButton').textContent=forest?'▷ Preview':'▷ Preview · วาร์ป';
   }
   function setForestNight(value) {
     if(appearance.theme!=='forest'||showing)return;
@@ -394,7 +393,7 @@
   }
   async function prepareFlightAssets() {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches && appearance.theme === 'forest') {
-      const renderer = appearance.forestNight ? window.ForestReveal : window.ForestBirds;
+      const renderer = window.ForestReveal;
       if (!renderer?.create) throw new Error('ฉากสุ่มยังโหลดไม่ครบ กรุณากด Ctrl + F5 เพื่อโหลดเว็บล่าสุด แล้วลองใหม่ · ยังไม่ได้สุ่มรางวัล');
     }
     if (!window.WishAssets?.prepare || window.WishAssets.isReady?.(appearance.theme) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -446,7 +445,7 @@
     $('showMode').textContent = preview ? 'PREVIEW · ไม่บันทึกผล' : 'ผลจริง · บันทึกในเครื่องแล้ว';
     $('showMode').classList.toggle('preview', preview);
     $('flightCaption').hidden = false; $('revealPanel').hidden = true; $('skipButton').hidden = false;
-    $('flightPhase').textContent = forest ? (appearance.forestNight?'MOONLIGHT OVER THE CLEARING':'BIRDS OVER THE CLEARING') : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? (appearance.forestNight?'แสงจันทร์ส่องลานป่า':'ฝูงนกกำลังบินเข้าสู่ลานป่า') : 'เตรียมระบบขับเคลื่อนวาร์ป';
+    $('flightPhase').textContent = forest ? (appearance.forestNight?'MOONLIGHT OVER THE CLEARING':'SUNSET OVER THE CLEARING') : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? (appearance.forestNight?'แสงจันทร์ส่องลานป่า':'พระอาทิตย์กำลังลับขอบฟ้า') : 'เตรียมระบบขับเคลื่อนวาร์ป';
     $('flightPrize').textContent = draw.prize.name; $('flightProgress').style.width = '0%';
     $('skipButton').textContent = 'ข้ามแอนิเมชัน'; $('revealActions').hidden = true; $('resultAnnouncement').textContent = '';
     $('resultGrid').replaceChildren(); showDialog.showModal(); showDialog.scrollTop = 0;
@@ -550,11 +549,10 @@
     const scene = window.ForestScene.create(canvas, { autoStart: false, night: initialNight });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) { scene.paint(0); reveal(true); return () => scene.destroy(); }
-    const effectFactory = initialNight ? window.ForestReveal : window.ForestBirds;
+    const effectFactory = window.ForestReveal;
     const effects = effectFactory?.create(canvas, { color: hex, night: initialNight, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
     let frameId, stopped = false, phase = -1, previous = performance.now(), revealedAt = null; const start = previous;
     const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['FORAGING ABOVE THE POND','ค้างคาวออกหาอาหารเหนือบ่อน้ำ'],['THE NIGHT CHASE','หิ่งห้อยแตกฝูงหลบค้างคาว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
-    if(!initialNight) phases.splice(0,phases.length, ['BIRDS OVER THE CLEARING','ฝูงนกกำลังบินเข้าสู่ลานป่า'],['CIRCLING THE POND','ฝูงนกบินวนเหนือบ่อน้ำ'],['BACK TO THE FOREST','ฝูงนกกำลังบินกลับเข้าป่า'],['LUCK COMES INTO VIEW','เตรียมพบผู้ได้รางวัล'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']);
     function frame(now) {
       if (stopped) return;
       const elapsed = Math.max(0,(now-start)/1000);
@@ -564,7 +562,7 @@
       if (revealed && revealedAt === null) revealedAt = now;
       const age = revealedAt === null ? 0 : (now-revealedAt)/1000;
       const layers=effects?.paintLayer?{far:()=>effects.paintLayer('far',elapsed,{revealed,age}),mid:()=>effects.paintLayer('mid',elapsed,{revealed,age})}:null;
-      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: initialNight ? (revealed?1:(state.night||0)) : 0, backdrop: effects?.backdrop, nightBackdrop: effects?.nightBackdrop, moonlight: initialNight ? (revealed?1:(state.moonlight||0)) : 0, dusk: initialNight ? (revealed ? 1 : state.sunset) : 0, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
+      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: revealed?1:(state.night||0), backdrop: effects?.backdrop, nightBackdrop: effects?.nightBackdrop, moonlight: revealed?1:(state.moonlight||0), dusk: revealed ? 1 : state.sunset, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
       effects?.paint(elapsed, { revealed, age, layered: !!layers });
       if(!revealed && state.phase!==phase){phase=state.phase;$('flightPhase').textContent=initialNight&&phase===0?'MOONLIGHT OVER THE CLEARING':phases[phase][0];$('flightTitle').textContent=initialNight&&phase===0?'แสงจันทร์ส่องลานป่า':phases[phase][1];}
       $('flightProgress').style.width = `${revealed ? 100 : state.progress*100}%`;

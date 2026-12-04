@@ -19,7 +19,6 @@
   <link rel="preload" href="assets/forest-bats-v1.png" as="image">
   <link rel="preload" href="assets/forest-bats-extra-v1.png" as="image">
   <link rel="preload" href="assets/forest-sleep-v1.png" as="image">
-  <link rel="preload" href="assets/forest-birds-v2.png" as="image">
   <script src="core.js" defer></script>
   <script src="sheet-sync.js" defer></script>
   <script src="appearance.js" defer></script>
@@ -29,7 +28,6 @@
   <script src="forest-ecosystem.js" defer></script>
   <script src="forest-scene.js" defer></script>
   <script src="forest-reveal.js" defer></script>
-  <script src="forest-birds.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body data-theme="forest">
@@ -50,10 +48,9 @@
         <label class="sr-only" for="prizeSelect">เลือกรางวัลที่จะสุ่ม</label><select id="prizeSelect" disabled></select>
         <div class="draw-metrics"><div><strong id="drawCount">0</strong><span>รางวัลที่จะสุ่ม</span></div><i></i><div><strong id="poolCount">0</strong><span>ผู้มีสิทธิ์คงเหลือ</span></div></div>
         <p id="drawHint" class="hint">โหลดรายชื่อจาก Sheet CSV เพื่อเริ่มกิจกรรม</p>
-        <div class="draw-actions"><button id="drawButton" class="button primary" disabled>✿ เริ่มสุ่มรางวัล</button><button id="previewButton" class="button secondary" disabled>▷ Preview · นกกลางวัน</button></div>
+        <div class="draw-actions"><button id="drawButton" class="button primary" disabled>✿ เริ่มสุ่มรางวัล</button><button id="previewButton" class="button secondary" disabled>▷ Preview</button></div>
         <div id="assetPreparation" class="asset-preparation" role="status" hidden><span id="assetPreparationText">กำลังเตรียมฉาก…</span><progress id="assetPreparationProgress" max="100" value="0" aria-label="ความคืบหน้าการเตรียมฉาก"></progress></div>
         <p class="micro preview-note">Preview ใช้รายชื่อจำลอง ไม่ตัดสิทธิ์และไม่บันทึกผล</p>
-        <p id="previewSceneHint" class="micro preview-note">สุ่มกลางวัน: ฝูงนกวนบ่อน้ำแล้วบินเข้าป่า</p>
         <button id="lastResultButton" class="text-button" hidden>ดูผลการสุ่มล่าสุด</button>
       </div>
     </section>
