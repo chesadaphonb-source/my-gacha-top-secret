@@ -544,9 +544,11 @@
     const scene = window.ForestScene.create(canvas, { autoStart: false, night: initialNight });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) { scene.paint(0); reveal(true); return () => scene.destroy(); }
-    const effects = window.ForestReveal?.create(canvas, { color: hex, night: initialNight, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
+    const effectFactory = initialNight ? window.ForestReveal : window.ForestBirds;
+    const effects = effectFactory?.create(canvas, { color: hex, night: initialNight, onAssetError: () => toast('ภาพแอนิเมชันโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) });
     let frameId, stopped = false, phase = -1, previous = performance.now(), revealedAt = null; const start = previous;
     const phases = [['SUNSET OVER THE CLEARING','พระอาทิตย์กำลังลับขอบฟ้า'],['FIREFLIES TAKE FLIGHT','หิ่งห้อยกำลังลอยขึ้นจากลานป่า'],['FORAGING ABOVE THE POND','ค้างคาวออกหาอาหารเหนือบ่อน้ำ'],['THE NIGHT CHASE','หิ่งห้อยแตกฝูงหลบค้างคาว…'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']];
+    if(!initialNight) phases.splice(0,phases.length, ['BIRDS OVER THE CLEARING','ฝูงนกกำลังบินเข้าสู่ลานป่า'],['CIRCLING THE POND','ฝูงนกบินวนเหนือบ่อน้ำ'],['BACK TO THE FOREST','ฝูงนกกำลังบินกลับเข้าป่า'],['LUCK COMES INTO VIEW','เตรียมพบผู้ได้รางวัล'],['LUCK COMES INTO VIEW','แสงเปิดทางให้ผู้ได้รางวัล']);
     function frame(now) {
       if (stopped) return;
       const elapsed = Math.max(0,(now-start)/1000);
@@ -556,7 +558,7 @@
       if (revealed && revealedAt === null) revealedAt = now;
       const age = revealedAt === null ? 0 : (now-revealedAt)/1000;
       const layers=effects?.paintLayer?{far:()=>effects.paintLayer('far',elapsed,{revealed,age}),mid:()=>effects.paintLayer('mid',elapsed,{revealed,age})}:null;
-      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: revealed?1:(state.night||0), backdrop: effects?.backdrop, nightBackdrop: effects?.nightBackdrop, moonlight: revealed?1:(state.moonlight||0), dusk: revealed ? 1 : state.sunset, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
+      scene.paint((now-previous)/1000, { speed: .45, gather: 0, ritual: true, night: initialNight ? (revealed?1:(state.night||0)) : 0, backdrop: effects?.backdrop, nightBackdrop: effects?.nightBackdrop, moonlight: initialNight ? (revealed?1:(state.moonlight||0)) : 0, dusk: initialNight ? (revealed ? 1 : state.sunset) : 0, fog: revealed ? 0 : state.fog, layers, emissions: effects?.emissionPatches?.()||[] }); previous = now;
       effects?.paint(elapsed, { revealed, age, layered: !!layers });
       if(!revealed && state.phase!==phase){phase=state.phase;$('flightPhase').textContent=initialNight&&phase===0?'MOONLIGHT OVER THE CLEARING':phases[phase][0];$('flightTitle').textContent=initialNight&&phase===0?'แสงจันทร์ส่องลานป่า':phases[phase][1];}
       $('flightProgress').style.width = `${revealed ? 100 : state.progress*100}%`;
