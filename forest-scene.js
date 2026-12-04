@@ -16,7 +16,6 @@
   ];
   const SPECIES = Habitat.species;
   const SLEEP_FRAMES=[[[49,17,339,384],[461,72,347,324],[886,139,336,249]],[[57,462,305,300],[472,530,311,227],[900,584,302,171]],[[15,842,374,347],[451,877,346,310],[887,951,310,249]]];
-  const SLEEP_EXTRA=[[[32,128,443,360],[530,158,455,331]],[[40,626,436,315],[537,696,435,243]],[[36,1066,449,372],[534,1087,445,351]]];
   // Fixed positions in clear sky, above the hills and outside the painted branches.
   const NIGHT_STARS=[[989,40],[1012,84],[907,122],[1276,172],[1188,202],[809,205],[915,261],[736,300],[830,64],[900,50],[945,97],[1128,85],[1196,112],[882,183],[966,225],[1038,290],[1132,302],[1214,260],[807,283],[858,321],[982,338],[1060,359]];
   // Existing boulders are re-painted at their ground depth, so animals can pass behind them.
@@ -57,7 +56,6 @@
     }
     const background = load('assets/forest-clearing-v1.png'), atlas = load('assets/forest-animals-v2.png'), drinkingAtlas = load('assets/forest-drinking-v1.png'), foreground = load('assets/forest-foreground-v1.png');
     const sleepAtlas=load('assets/forest-sleep-v1.png');
-    const sleepExtraAtlas=load('assets/forest-sleep-extra-v1.png');
     const ambientNightImage=load('assets/forest-night-v1.png');
     const ecologyAtlas=load('assets/forest-ecosystem-v1.png');
     const huntAtlas=load('assets/forest-fox-hunt-v1.png');
@@ -192,22 +190,18 @@
         ctx.save();ctx.translate(x,baseline-(reaction.lift||0));ctx.scale(actor.direction,1);ctx.globalAlpha=visible;
         ctx.drawImage(ecologyAtlas,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
       }
-      if(!special&&!fleeing&&image?.complete&&image.naturalWidth&&(!asleep||actor.sleepProgress<.15)){
+      if(!special&&!fleeing&&!asleep&&image?.complete&&image.naturalWidth){
         ctx.save();ctx.translate(x,baseline+bob-(reaction?.lift||0));ctx.scale(actor.direction,1);
-        ctx.globalAlpha=visible*(.90+depth*.10)*(asleep?Math.max(0,1-actor.sleepProgress/.15):1);ctx.filter=actor.opacity<.8?'saturate(.72) contrast(.9) blur(.35px)':`saturate(${.84+depth*.16}) contrast(${.96+depth*.04}) blur(${(1-depth)*.20}px)`;
+        ctx.globalAlpha=visible*(.90+depth*.10);ctx.filter=actor.opacity<.8?'saturate(.72) contrast(.9) blur(.35px)':`saturate(${.84+depth*.16}) contrast(${.96+depth*.04}) blur(${(1-depth)*.20}px)`;
         const anchor=(frameIndex%4+.5)*image.naturalWidth/4;
         ctx.drawImage(image,frame[0],frame[1],frame[2],frame[3],(frame[0]-anchor)*scale,-h,w,h);ctx.restore();
       }
       if(asleep){
-        const frames=SLEEP_FRAMES[actor.type],extraReady=sleepExtraAtlas?.complete&&sleepExtraAtlas.naturalWidth;
-        const cycle=((actor.sleepTime||0)*(.40+actor.phase*.025))%4,sequence=[2,3,4,3,2],step=Math.floor(cycle);
-        const sleeping=actor.sleepProgress>=1&&extraReady,pose=Math.min(2,actor.sleepProgress*2),first=sleeping?sequence[step]:Math.floor(pose),second=sleeping?sequence[step+1]:Math.min(2,first+1),blend=sleeping?cycle-step:pose-first;
-        const breath=1+Math.sin(time*1.6+actor.phase)*.005*actor.sleepProgress;
-        const drawPose=(i,alpha)=>{if(alpha<=0)return;const extra=i>=3,image=extra?sleepExtraAtlas:sleepAtlas,f=extra?SLEEP_EXTRA[actor.type][i-3]:frames[i],anchor=extra?(i-3+.5)*image.naturalWidth/2:(i+.5)*image.naturalWidth/3;
-          const scale=bodyHeight/frames[0][3]*(extra?frames[2][2]/f[2]:1);
-          ctx.save();ctx.translate(x,baseline);ctx.scale(actor.direction,breath);ctx.globalAlpha=visible*alpha*(.90+depth*.10)*Math.min(1,actor.sleepProgress/.15);ctx.filter=`saturate(${.82+depth*.16-moonlightBlend*.2}) brightness(${(.86+depth*.08)*(1-moonlightBlend*.22)})`;
-          ctx.drawImage(image,f[0],f[1],f[2],f[3],(f[0]-anchor)*scale,-f[3]*scale,f[2]*scale,f[3]*scale);ctx.restore();};
-        drawPose(first,1-blend);drawPose(second,blend);
+        const frames=SLEEP_FRAMES[actor.type],f=frames[2],scale=bodyHeight/frames[0][3],anchor=2.5*sleepAtlas.naturalWidth/3;
+        // Keep the original curled sleeping pose fully opaque and fixed to the ground.
+        ctx.save();ctx.translate(x,baseline);ctx.scale(actor.direction,1);ctx.globalAlpha=reaction?.alpha??1;
+        ctx.filter=`saturate(${.82+depth*.16-moonlightBlend*.2}) brightness(${.91-moonlightBlend*.13})`;
+        ctx.drawImage(sleepAtlas,f[0],f[1],f[2],f[3],(f[0]-anchor)*scale,-f[3]*scale,f[2]*scale,f[3]*scale);ctx.restore();
       }
       // Fine blades overlap the soles without hiding the drinking pose.
       paintGrass({x,y:baseline+2,width:bodyHeight*.65,height:Math.min(5,bodyHeight*.04)});
@@ -280,11 +274,9 @@
       actors.forEach((actor,i)=>{
         if(nightBlend>.1&&['approach','drink','leave'].includes(actor.mode))habitat.interrupt(actor);
         actor.sleepProgress=Math.max(0,Math.min(1,(nightBlend-.10-i*.035)/.50));
-        actor.sleepTime=actor.sleepProgress>=1?(actor.sleepTime||0)+dt:0;
       });
       (ecosystem?.distant||[]).forEach((actor,i)=>{
         actor.sleepProgress=Math.max(0,Math.min(1,(nightBlend-.08-i*.025)/.50));
-        actor.sleepTime=actor.sleepProgress>=1?(actor.sleepTime||0)+dt:0;
       });
       time += dt;
       const follow=1-Math.exp(-dt*4);camera.x+=(camera.targetX-camera.x)*follow;camera.y+=(camera.targetY-camera.y)*follow;
@@ -335,5 +327,5 @@
       destroy(){if(disposed)return;pause();disposed=true;ecosystem?.destroy();lastSettings={};env.removeEventListener('resize',resize);env.removeEventListener('pointermove',pointer);env.removeEventListener('pointerleave',leave);media?.removeEventListener?.('change',motion);imageHandlers.forEach(image=>{image.onload=null;image.onerror=null;});ctx.clearRect(0,0,width,height);}
     };
   }
-  return {create,frames:FRAMES,sleepFrames:SLEEP_FRAMES,sleepExtraFrames:SLEEP_EXTRA,skyStars:NIGHT_STARS};
+  return {create,frames:FRAMES,sleepFrames:SLEEP_FRAMES,skyStars:NIGHT_STARS};
 });

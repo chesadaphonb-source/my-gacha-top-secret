@@ -21,7 +21,7 @@ test('forest animals use different walk frames, rest and turn while remaining in
  const r=rig(),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false}),seenFrames=new Set(),modes=new Set(),speciesFrames=new Map();
  for(let i=0;i<6000;i++){scene.paint(.05);for(const a of scene.getStats().actors){seenFrames.add(a.frame);if(!speciesFrames.has(a.species))speciesFrames.set(a.species,new Set());speciesFrames.get(a.species).add(a.frame);modes.add(a.mode);assert.ok(a.x>=0&&a.x<=1)}}
  assert.deepEqual([...speciesFrames.keys()],['deer','rabbit','squirrel']);for(const frames of speciesFrames.values())assert.equal(frames.size,12);
- const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,10);assert.ok(r.draws>10000);scene.destroy();
+ const stats=scene.getStats();assert.equal(stats.animals,5);assert.equal(stats.fireflies,45);assert.equal(stats.loaded,true);assert.equal(seenFrames.size,12);assert.ok(modes.has('rest')&&modes.has('walk')&&modes.has('drink'));assert.ok(stats.actors.some(a=>a.turns>0));assert.equal(r.images.length,9);assert.ok(r.draws>10000);scene.destroy();
 });
 
 test('boulders and transparent foreground render over animals, while distant animals receive softer shading',()=>{
@@ -154,7 +154,7 @@ test('rear wildlife, pond water and near wildlife render in separate passes thro
  assert.equal(r.ctx.globalAlpha,1);assert.equal(r.ctx.filter,'none');scene.destroy();
 });
 
-test('day starts normally, night adds stars and all five sleep poses, and daylight resumes movement',()=>{
+test('day starts normally, night uses only the original still sleeping pose, and daylight resumes movement',()=>{
  const r=rig({width:1920,height:1080,capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});
  assert.equal(scene.getStats().night,false);assert.equal(scene.getStats().stars,0);scene.setNight(true);
  const poses=new Set();let transitioning=false;
@@ -164,19 +164,29 @@ test('day starts normally, night adds stars and all five sleep poses, and daylig
    for(const a of s.actors)assert.ok(require('../forest-habitat.js').feetAreDry(a.feet));
  }
  const night=scene.getStats();assert.equal(transitioning,true);assert.equal(night.stars,22);assert.equal(night.huntReady,false);
- assert.ok(night.postures.every(a=>a.posture==='sleep'));assert.equal(poses.size,15);
+ assert.ok(night.postures.every(a=>a.posture==='sleep'));assert.equal(poses.size,3);
  const frozen=night.actors.map(a=>[a.x,a.y]);for(let i=0;i<60;i++)scene.paint(.05);assert.deepEqual(scene.getStats().actors.map(a=>[a.x,a.y]),frozen);
  scene.setNight(false);for(let i=0;i<100;i++)scene.paint(.05);assert.equal(scene.getStats().stars,0);assert.equal(scene.getStats().nightBlend,0);
  assert.ok(scene.getStats().postures.every(a=>a.posture==='awake'));assert.equal(scene.getStats().huntReady,true);scene.destroy();
 });
 
-test('six added sleep sprites fit the transparent atlas and night remains still with reduced motion',()=>{
- const png=fs.readFileSync(path.join(__dirname,'../assets/forest-sleep-extra-v1.png'));assert.equal(png[25],6);
- for(const [x,y,w,h] of Forest.sleepExtraFrames.flat())assert.ok(x>=0&&y>=0&&x+w<=png.readUInt32BE(16)&&y+h<=png.readUInt32BE(20));
+test('night remains still with reduced motion',()=>{
  const r=rig({reduced:true,capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random});
  scene.setNight(true);const before=scene.getStats();for(let i=0;i<100;i++)scene.paint(.05);
  assert.equal(scene.getStats().time,before.time);assert.equal(scene.getStats().nightBlend,1);assert.equal(r.callbacks.size,0);assert.ok(scene.getStats().postures.every(a=>a.posture==='sleep'));
  scene.setNight(false);assert.equal(scene.getStats().nightBlend,0);scene.destroy();
+});
+
+test('sleeping animals stay fully opaque in one fixed pose while the night scenery keeps moving',()=>{
+ const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,night:true});
+ let bodyScale,sleeping=[];const scale=r.ctx.scale,draw=r.ctx.drawImage;
+ r.ctx.scale=(...values)=>{bodyScale=values;scale(...values);};
+ r.ctx.drawImage=(image,...args)=>{if(image.src.includes('forest-sleep'))sleeping.push({src:image.src,args,alpha:r.ctx.globalAlpha,scale:bodyScale});draw.call(r.ctx,image,...args);};
+ scene.paint(0);const still=structuredClone(sleeping);assert.equal(still.length,9);
+ assert.ok(still.every(body=>body.alpha===1&&body.scale[1]===1));
+ for(let i=0;i<240;i++){sleeping=[];scene.paint(.05);assert.deepEqual(sleeping,still);}
+ assert.ok(scene.getStats().time>10);assert.ok(scene.getStats().stars>0);
+ assert.equal(r.images.some(image=>image.src.includes('sleep-extra')),false);scene.destroy();
 });
 
 test('a night switch moves a drinking animal onto dry walking footing before it falls asleep',()=>{
