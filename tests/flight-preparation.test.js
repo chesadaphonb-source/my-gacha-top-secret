@@ -13,7 +13,7 @@ function rig({reduced=false}={}){
   const initial=C.createState();initial.prizes=[{id:'gift',name:'ของขวัญ',count:1,color:'#d8b65d'}];initial.selectedPrizeId='gift';
   initial.participants=[{id:'001',name:'ผู้ร่วมงาน',details:[]}];initial.total=1;
   const sandbox={$,C,events,initial,appearance:{theme:'forest'},fmt:String,structuredClone,
-    window:{WishAssets:{prepare(theme,onProgress){events.prepares++;events.theme=theme;onProgress({completed:0,total:8});return waiting;}}},
+    window:{ForestBirds:{create(){}},ForestReveal:{create(){}},WishAssets:{prepare(theme,onProgress){events.prepares++;events.theme=theme;onProgress({completed:0,total:8});return waiting;}}},
     matchMedia:()=>({matches:reduced}),render(){},
     formDialog:async options=>{events.confirms++;return options.submit();},
     showFlight:(value,preview)=>events.shows.push({value,preview}),demoDraw:prize=>({prize,winners:[]}),
@@ -28,7 +28,7 @@ function rig({reduced=false}={}){
     ${functions}
     globalThis.api={startDraw,startPreview,getState:()=>state,isBusy:()=>busy,setPending:()=>{pendingSync=true;},clearPrizes:()=>{state.prizes=[];}};
   `,sandbox);
-  return {api:sandbox.api,events,$,ready,fail,initial};
+  return {api:sandbox.api,events,$,ready,fail,initial,window:sandbox.window,appearance:sandbox.appearance};
 }
 
 test('drawing waits for image readiness before confirmation or consuming any participant',async()=>{
@@ -60,4 +60,17 @@ test('Preview awaits images without changing participants, and reduced motion sk
 test('activity changes received during loading are applied before the prize is rechecked',async()=>{
   const r=rig(),draw=r.api.startDraw();r.api.setPending();r.ready();await draw;
   assert.equal(r.events.syncs,1);assert.equal(r.events.confirms,0);assert.equal(r.events.mutations,0);assert.equal(r.events.shows.length,0);
+});
+
+test('a missing bird module is reported before confirming or consuming a real draw, even when images are cached',async()=>{
+  const r=rig();delete r.window.ForestBirds;r.window.WishAssets.isReady=()=>true;
+  await assert.rejects(r.api.startDraw(),/Ctrl \+ F5/);await assert.rejects(r.api.startPreview(),/Ctrl \+ F5/);
+  assert.equal(r.events.mutations,0);assert.equal(r.events.confirms,0);assert.equal(r.events.shows.length,0);
+  assert.equal(JSON.stringify(r.api.getState()),JSON.stringify(r.initial));
+});
+
+test('night validates its bat renderer independently of the daytime bird module',async()=>{
+  const r=rig();r.appearance.forestNight=true;delete r.window.ForestBirds;
+  const preview=r.api.startPreview();r.ready();await preview;assert.equal(r.events.shows.length,1);
+  delete r.window.ForestReveal;await assert.rejects(r.api.startDraw(),/Ctrl \+ F5/);assert.equal(r.events.mutations,0);
 });

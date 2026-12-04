@@ -24,6 +24,8 @@
     $('nightModeButton').disabled=!ambientScene?.available||showing;
     $('nightModeButton').textContent=appearance.forestNight?'☀ กลับกลางวัน':'☾ ชมกลางคืน';
     $('nightModeButton').setAttribute('aria-pressed',String(!!appearance.forestNight));
+    $('previewButton').textContent=forest?(appearance.forestNight?'▷ Preview · ค้างคาวกลางคืน':'▷ Preview · นกกลางวัน'):'▷ Preview · วาร์ป';
+    $('previewSceneHint').textContent=forest?(appearance.forestNight?'สุ่มกลางคืน: หิ่งห้อยและค้างคาว':'สุ่มกลางวัน: ฝูงนกวนบ่อน้ำแล้วบินเข้าป่า'):'สุ่มธีมอวกาศ: เดินทางผ่านประตูวาร์ป';
   }
   function setForestNight(value) {
     if(appearance.theme!=='forest'||showing)return;
@@ -391,6 +393,10 @@
     return { id: 'preview', at: new Date().toISOString(), prize: clone(prize), winners: names.slice(0, Math.min(prize.count, 6)).map((name, i) => ({ id: `DEMO-${String(i + 1).padStart(3, '0')}`, name, details: [{ label: 'ข้อมูล', value: 'รายชื่อจำลองสำหรับ Preview' }] })) };
   }
   async function prepareFlightAssets() {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && appearance.theme === 'forest') {
+      const renderer = appearance.forestNight ? window.ForestReveal : window.ForestBirds;
+      if (!renderer?.create) throw new Error('ฉากสุ่มยังโหลดไม่ครบ กรุณากด Ctrl + F5 เพื่อโหลดเว็บล่าสุด แล้วลองใหม่ · ยังไม่ได้สุ่มรางวัล');
+    }
     if (!window.WishAssets?.prepare || window.WishAssets.isReady?.(appearance.theme) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     busy = true; render(); $('assetPreparation').hidden = false;
     try {
@@ -440,7 +446,7 @@
     $('showMode').textContent = preview ? 'PREVIEW · ไม่บันทึกผล' : 'ผลจริง · บันทึกในเครื่องแล้ว';
     $('showMode').classList.toggle('preview', preview);
     $('flightCaption').hidden = false; $('revealPanel').hidden = true; $('skipButton').hidden = false;
-    $('flightPhase').textContent = forest ? 'SUNSET OVER THE CLEARING' : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? 'พระอาทิตย์กำลังลับขอบฟ้า' : 'เตรียมระบบขับเคลื่อนวาร์ป';
+    $('flightPhase').textContent = forest ? (appearance.forestNight?'MOONLIGHT OVER THE CLEARING':'BIRDS OVER THE CLEARING') : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? (appearance.forestNight?'แสงจันทร์ส่องลานป่า':'ฝูงนกกำลังบินเข้าสู่ลานป่า') : 'เตรียมระบบขับเคลื่อนวาร์ป';
     $('flightPrize').textContent = draw.prize.name; $('flightProgress').style.width = '0%';
     $('skipButton').textContent = 'ข้ามแอนิเมชัน'; $('revealActions').hidden = true; $('resultAnnouncement').textContent = '';
     $('resultGrid').replaceChildren(); showDialog.showModal(); showDialog.scrollTop = 0;

@@ -120,10 +120,13 @@ test('hunt controls start and finish only a forest event and never write partici
 test('night controls stay in sync, save only the preference and hide when visiting space',async()=>{
  const {get,scenes,stored,writes,saved,original}=await bootUi(true);
  assert.equal(get('forestNight').checked,false);get('spaceViewButton').emit('click');get('scenicMenuButton').emit('click');
+ assert.equal(get('previewButton').textContent,'▷ Preview · นกกลางวัน');
  get('nightModeButton').emit('click');assert.equal(scenes.at(-1).night,true);assert.equal(get('forestNight').checked,true);
  assert.equal(get('nightModeButton')['aria-pressed'],'true');assert.equal(get('startHuntButton').disabled,true);
+ assert.equal(get('previewButton').textContent,'▷ Preview · ค้างคาวกลางคืน');
  assert.equal(JSON.parse(stored.get('wish-appearance-v1')).forestNight,true);
  get('forestNight').checked=false;get('forestNight').emit('change');assert.equal(scenes.at(-1).night,false);assert.equal(get('nightModeButton')['aria-pressed'],'false');
+ assert.equal(get('previewButton').textContent,'▷ Preview · นกกลางวัน');
  assert.equal(get('startHuntButton').disabled,false);assert.equal(scenes.length,1);
  const space=get('themeSpace');space.value='space';space.checked=true;space.emit('change');assert.equal(get('nightModeButton').hidden,true);assert.equal(get('forestNightRow').hidden,true);
  assert.deepEqual(saved,original);assert.equal(writes.length,0);
