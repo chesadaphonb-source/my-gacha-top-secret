@@ -53,7 +53,8 @@
       {type:2,x:525,y:802,size:.40,rate:.027,direction:1,thirst:19},
       {type:1,x:1270,y:856,size:.49,rate:.022,direction:-1,thirst:38},
       {type:2,x:735,y:687,size:.28,rate:.024,direction:1,thirst:51}
-    ].map((a,i)=>({...a,layer:'front',phase:i*.9,walkTime:i*.17,mode:i===1?'rest':'walk',remaining:rand(3,8),turns:0,drinks:0,drinkTime:0,route:[]}));
+    ].map((a,i)=>({...a,layer:'front',phase:i*.9,walkTime:i*.17,mode:i===1?'rest':'walk',remaining:rand(3,8),turns:0,drinks:0,drinkTime:0,route:[],
+      ...(a.type===0?{patrolIndex:0,patrolStops:0,patrolTarget:null}:{})}));
     const actorHeight=(actor,y=actor.y)=>unit*actor.size*perspective(y);
     function feet(actor,mode=actor.mode,x=actor.x,y=actor.y){
       const radius=actorHeight(actor,y)*SPECIES[actor.type][mode==='drink'?'drinkFeet':'walkFeet'];
@@ -69,7 +70,17 @@
     function resize(w,h){
       view=cover(w,h);unit=Math.min(h*.23,Math.max(95,w*.12))/view.scale;
       occupant=null;
-      actors.forEach(actor=>{if(['approach','drink','leave'].includes(actor.mode)){actor.mode='rest';actor.remaining=2;actor.thirst=rand(4,12);actor.route=[];}fit(actor);});
+      actors.forEach(actor=>{if(['approach','drink','leave'].includes(actor.mode)){actor.mode='rest';actor.remaining=2;actor.thirst=rand(4,12);actor.route=[];}if(actor.type===0)actor.patrolTarget=null;fit(actor);});
+    }
+    function beginPatrol(actor){
+      const h=actorHeight(actor),left=Math.max(440,view.left+h*.65),right=view.right-h*.65;
+      const bottom=Math.max(REGIONS.front.top,Math.min(800,view.bottom-30));
+      const top=Math.min(bottom,Math.max(635,view.top+h+12));
+      // Keep the large deer in the near meadow, away from the small rear wildlife.
+      const stops=[[.42,.22],[.82,.58],[.62,.92],[.24,.72],[.10,.18]];
+      const point=stops[actor.patrolIndex%stops.length];actor.patrolIndex=(actor.patrolIndex+1)%stops.length;
+      const y=top+(bottom-top)*point[1],x=left+Math.max(0,right-left)*point[0];
+      actor.patrolTarget={x:clamp(x,dryMinimum(actor,y)+8,view.right-actorHeight(actor,y)*.6),y};
     }
     function pondVisible(){const x=view.x+waterRight(607)*view.scale;return x>18&&x<width-80;}
     function beginVisit(actor){
@@ -84,6 +95,7 @@
       if(corridor>view.right-h*.55||stageX<view.left+h*.55)return false;
       actor.home={x:actor.x,y:actor.y};actor.stageX=stageX;actor.drinkX=drinkX;actor.contact=contact;actor.corridor=corridor;
       actor.route=[{x:corridor,y:actor.y},{x:corridor,y},{x:stageX,y}];actor.mode='approach';occupant=actor;
+      if(actor.type===0){actor.patrolStops=0;actor.patrolTarget=null;}
       return true;
     }
     function move(actor,target,step){
@@ -108,11 +120,21 @@
         const target=actor.route[0];
         if(target&&move(actor,target,actor.rate*WIDTH*2*perspective(actor.y)*dt))actor.route.shift();
         if(!actor.route.length&&actor.mode==='approach'){actor.mode='drink';actor.direction=-1;actor.drinkTime=0;}
-        else if(!actor.route.length&&actor.mode==='leave'){actor.mode='rest';actor.remaining=rand(2,4);actor.thirst=rand(24,46);occupant=null;}
+        else if(!actor.route.length&&actor.mode==='leave'){actor.mode='rest';actor.remaining=rand(2,4);actor.thirst=actor.type===0?rand(70,110):rand(24,46);occupant=null;}
         return;
       }
-      if(allowDrink&&actor.thirst<=0&&!occupant&&pondVisible()&&beginVisit(actor))return;
+      const canVisit=actor.type!==0||actor.drinks===0||actor.patrolStops>=2;
+      if(allowDrink&&canVisit&&actor.thirst<=0&&!occupant&&pondVisible()&&beginVisit(actor))return;
       actor.remaining-=dt;
+      if(actor.type===0){
+        if(actor.mode==='walk'){
+          if(!actor.patrolTarget)beginPatrol(actor);
+          if(move(actor,actor.patrolTarget,actor.rate*WIDTH*1.2*perspective(actor.y)*dt)){
+            actor.patrolTarget=null;actor.patrolStops++;actor.mode='rest';actor.remaining=rand(4,8);
+          }else if(actor.mode!=='walk')actor.patrolTarget=null;
+        }else if(actor.remaining<=0){actor.mode='walk';beginPatrol(actor);}
+        return;
+      }
       if(actor.mode==='walk'){
         const min=dryMinimum(actor,actor.y),max=view.right-actorHeight(actor)*.55;
         const next=clamp(actor.x+actor.direction*actor.rate*WIDTH*perspective(actor.y)*dt,min,max);
@@ -128,6 +150,7 @@
         // A startled drinker must release the shared bank and step onto dry walking footing.
         if(occupant===actor)occupant=null;
         actor.mode='rest';actor.remaining=2;actor.route=[];actor.drinkTime=0;actor.thirst=Math.max(8,actor.thirst||0);
+        if(actor.type===0)actor.patrolTarget=null;
         actor.x=clamp(actor.x,dryMinimum(actor,actor.y),view.right-actorHeight(actor)*.55);
       },
       update(dt,allowDrink=true){if(dt<=0)return;actors.forEach(actor=>{if(!actor.reaction)updateActor(actor,dt,allowDrink);});},

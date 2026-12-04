@@ -58,3 +58,43 @@ test('new drinking frames fit the actual transparent atlas and zero elapsed time
   for(let i=0;i<2000&&!scene.getStats().actors.some(a=>a.frame===8);i++)scene.update(.05);
   assert.ok(scene.getStats().actors.some(a=>a.frame===8));const before=scene.getStats();scene.update(0);assert.deepEqual(scene.getStats(),before);
 });
+
+test('the large deer explores several meadow positions and depths between pond visits',()=>{
+  for(const [width,height] of [[1920,1080],[1280,800],[390,844],[2560,1080]]){
+    const scene=H.create(width,height,{random:random()}),deer=scene.actors[0],view=scene.view;
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,arrivals=0,visits=0;
+    for(let i=0;i<12000;i++){
+      const before={x:deer.x,y:deer.y,mode:deer.mode};scene.update(.05);
+      checkFeet(scene.getStats().actors[0]);
+      if(before.mode==='walk'&&deer.mode==='rest')arrivals++;
+      if(deer.mode==='approach'&&before.mode!=='approach'){
+        if(deer.drinks>0)assert.ok(arrivals>=2,'deer returned to the pond before visiting two other stops');
+        arrivals=0;visits++;
+      }
+      if(['walk','rest'].includes(deer.mode)){
+        const x=view.x+deer.x*view.scale;
+        minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,deer.y);maxY=Math.max(maxY,deer.y);
+        assert.ok(deer.y>=H.regions.front.top);
+        if(['walk','rest'].includes(before.mode))assert.ok(Math.hypot(deer.x-before.x,deer.y-before.y)<=deer.rate*H.width*1.5*H.perspective(deer.y)*.05+.001);
+      }
+    }
+    assert.ok(maxX-minX>width*.35,'deer stayed close to the pond');assert.ok(maxY-minY>75,'deer stayed on one horizontal strip');
+    assert.equal(scene.getStats().blockedSteps,0);
+    if(scene.getStats().pondVisible){assert.ok(visits>=2);assert.ok(deer.drinks>=2);}
+  }
+});
+
+test('resizing or interrupting a patrol replans the deer route inside the current visible meadow',()=>{
+  const scene=H.create(1920,1080,{random:random()}),deer=scene.actors[0];
+  for(let i=0;i<300;i++)scene.update(.05,false);assert.ok(deer.patrolTarget);
+  scene.resize(390,844);assert.equal(deer.patrolTarget,null);
+  for(let i=0;i<2000;i++){
+    scene.update(.05,false);checkFeet(scene.getStats().actors[0]);
+    assert.ok(deer.x>scene.view.left&&deer.x<scene.view.right);
+    if(deer.patrolTarget)assert.ok(deer.patrolTarget.x>scene.view.left&&deer.patrolTarget.x<scene.view.right);
+  }
+  scene.interrupt(deer);assert.equal(deer.patrolTarget,null);
+  const frozen=scene.getStats();scene.update(0);assert.deepEqual(scene.getStats(),frozen);
+  scene.resize(1920,1080);for(let i=0;i<1000;i++)scene.update(.05,false);
+  assert.ok(deer.patrolTarget||deer.mode==='rest');assert.equal(scene.getStats().blockedSteps,0);
+});
