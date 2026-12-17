@@ -105,7 +105,7 @@ test('missing encounter art and reduced motion prevent new chases without stoppi
 });
 
 test('atmosphere separates distant animals from the foreground and the hunting leap stays behind its bush',()=>{
- const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false,encounterDelay:.1});
+ const r=rig({capture:true}),scene=Forest.create(r.canvas,{environment:r.env,random:r.random,autoStart:false,encounterDelay:.1,huntSuccessChance:1});
  scene.paint(0);let order=scene.getStats().renderOrder;
  for(let i=0;i<4;i++)assert.ok(order.indexOf(`distant-animal-${i}`)<order.indexOf('meadow-haze'));
  assert.ok(order.indexOf('meadow-haze')<order.indexOf('animal-0'));

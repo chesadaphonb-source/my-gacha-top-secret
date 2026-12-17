@@ -181,3 +181,72 @@ test('small wildlife remain in the rear meadow through fleeing, recovery and vie
     r.habitat.resize(width,height);r.ecosystem.resize();check();r.ecosystem.destroy();
   }
 });
+
+test('animals notice the fox at different times and remain opaque until reaching cover',()=>{
+  const r=rig(1920,1080,{initialDelay:10000,successChance:0});
+  r.ecosystem.startHunt();r.step(.1);
+  const all=[...r.habitat.actors,...r.ecosystem.distant];
+  assert.ok(all.every(a=>a.reaction.kind==='watch'&&a.reaction.alpha===1));
+  let staggered=false,covered=false;
+  const homes=new Map(all.map(a=>[a,{x:a.x,y:a.y}]));
+  for(let i=0;i<180;i++){
+    r.step();
+    const kinds=new Set(all.map(a=>a.reaction?.kind));staggered ||= kinds.has('run')&&kinds.has('watch');
+    for(const a of all){
+      if(a.reaction?.kind!=='run'||a.reaction.alpha>=1||a===r.habitat.actors[r.ecosystem.getStats().preyIndex])continue;
+      const v=r.habitat.view,margin=r.habitat.actorHeight(a)*1.3;
+      assert.ok(a.x<v.left+margin||a.x>v.right-margin||a.layer==='rear'&&a.y<544||a.y>v.bottom-55,'animal faded in the open field');
+      covered=true;
+    }
+  }
+  assert.ok(staggered&&covered);
+  assert.ok(all.some(a=>Math.hypot(a.x-homes.get(a).x,a.y-homes.get(a).y)>200));
+});
+
+test('fox footsteps stop while sniffing and its curved chase stays continuous from different meadow positions',()=>{
+  for(const wait of [0,36,160])for(const [w,h] of [[1920,1080],[1280,800],[390,844]]){
+    const r=rig(w,h,{initialDelay:10000,successChance:1});
+    for(let i=0;i<wait*20;i++)r.step();
+    r.ecosystem.startHunt();let previous={...r.ecosystem.fox},sniff=null,frames=new Set(),curved=false;
+    const chase=[];
+    for(let i=0;i<510;i++){
+      r.step();const s=r.ecosystem.getStats(),f=s.fox;
+      assert.ok(Math.hypot(f.x-previous.x,f.y-previous.y)<20,'fox jumped at a phase boundary');
+      assert.ok(Math.abs(f.scale-previous.scale)<.04,'fox changed size without travelling in depth');
+      if(s.phase==='sniff'){
+        if(sniff){assert.equal(f.stride,sniff.stride);assert.equal(f.scale,sniff.scale);assert.equal(f.x,sniff.x);assert.equal(f.y,sniff.y);}
+        sniff={...f};
+      }
+      if(s.phase==='chase'){chase.push({x:f.x,y:f.y});frames.add(f.frame);}
+      previous=f;
+    }
+    const first=chase[0],last=chase.at(-1),length=Math.hypot(last.x-first.x,last.y-first.y);
+    for(const p of chase)curved ||= Math.abs((last.x-first.x)*(p.y-first.y)-(last.y-first.y)*(p.x-first.x))/length>4;
+    assert.ok(curved);assert.equal(frames.size,4);assert.ok(sniff);
+  }
+});
+
+test('the first encounter can end with an escape instead of always forcing a capture',()=>{
+  const habitat=H.create(1920,1080,{random:()=>.99}),ecosystem=E.create(habitat,{random:()=>.99,initialDelay:10000});
+  assert.equal(ecosystem.startHunt(),true);
+  for(let i=0;i<500;i++){ecosystem.update(.05);habitat.update(.05);}
+  assert.equal(ecosystem.getStats().successes,0);assert.equal(ecosystem.getStats().lastOutcome,'escaped');
+  assert.ok(habitat.actors.every(a=>!a.reaction));
+});
+
+test('returning animals advance their running poses by the distance actually travelled that frame',()=>{
+  const r=rig(1920,1080,{initialDelay:10000,successChance:0});r.ecosystem.startHunt();
+  let previous=new Map(),checked=0;
+  for(let i=0;i<2300;i++){
+    r.step(.01);const s=r.ecosystem.getStats(),all=[...r.habitat.actors,...r.ecosystem.distant];
+    if(s.phase==='recover')for(const a of all){
+      const before=previous.get(a),reaction=a.reaction;
+      if(before&&reaction?.kind==='run'&&reaction.alpha>0){
+        const advance=(reaction.frame-before.frame+5)%5;
+        assert.ok(advance<=1,'return animation advanced several poses without travelling that distance');checked++;
+      }
+    }
+    previous=s.phase==='recover'?new Map(all.filter(a=>a.reaction?.kind==='run').map(a=>[a,{frame:a.reaction.frame}])):new Map();
+  }
+  assert.ok(checked>1000);
+});

@@ -177,7 +177,7 @@
       shadow.addColorStop(0,`rgba(32,57,26,${(.19+depth*.08)*visible})`);shadow.addColorStop(.5,`rgba(32,57,26,${.10*visible})`);shadow.addColorStop(1,'rgba(32,57,26,0)');
       ctx.fillStyle=shadow;ctx.fillRect(-radius,-radius,radius*2,radius*2);ctx.restore();
       ctx.save();ctx.globalAlpha=(.12+depth*.08)*visible;ctx.fillStyle='#304c29';ctx.beginPath();ctx.ellipse(x,baseline+1,bodyHeight*.23,Math.max(1.3,bodyHeight*.014),0,0,TAU);ctx.fill();ctx.restore();
-      const special=reaction&&reaction.kind!=='run'&&!asleep&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth;
+      const special=reaction&&(reaction.kind==='alert'&&actor.type!==2||['climb','caught'].includes(reaction.kind))&&!asleep&&ecologyAtlas?.complete&&ecologyAtlas.naturalWidth;
       if(fleeing&&!asleep){
         const f=Ecosystem.fleeFrames[actor.type][reaction.frame%5],s=bodyHeight/Math.max(...Ecosystem.fleeFrames[actor.type].map(p=>p[3]));
         ctx.save();ctx.translate(x,baseline-(reaction.lift||0));ctx.scale(actor.direction,1);ctx.globalAlpha=visible;
@@ -229,7 +229,7 @@
       const f=hunting?Ecosystem.huntFrames[fox.pose][fox.frame%4]:Ecosystem.foxFrames[fox.frame],image=hunting?huntAtlas:ecologyAtlas,height=fox.height*fox.scale,s=height/(hunting?280:205);
       ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y);ctx.scale(1,.14);
       const shadow=ctx.createRadialGradient(0,0,0,0,0,height*.6);shadow.addColorStop(0,'rgba(32,57,26,.25)');shadow.addColorStop(1,'rgba(32,57,26,0)');ctx.fillStyle=shadow;ctx.fillRect(-height*.6,-height*.6,height*1.2,height*1.2);ctx.restore();
-      ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y-(fox.lift||0));ctx.scale(fox.direction,1);
+      ctx.save();ctx.globalAlpha=fox.alpha;ctx.translate(fox.x,fox.y-(fox.lift||0)+(fox.bob||0));ctx.rotate(fox.lean||0);ctx.scale(fox.direction,1);
       ctx.drawImage(image,f[0],f[1],f[2],f[3],(f[0]-f[4])*s,(f[1]-f[5])*s,f[2]*s,f[3]*s);ctx.restore();
     }
     function paintGroundLayers(emissions=[]){
