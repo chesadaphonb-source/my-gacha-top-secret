@@ -26,7 +26,7 @@ test('launcher recognizes a legacy server only after checking its core source', 
   assert.deepEqual(await inspectServer(mockFetch), { kind: 'legacy' });
   assert.deepEqual(await inspectServer(async () => { throw new Error('Connection refused'); }), { kind: 'offline' });
 });
-async function bootUi(withScenes = false) {
+async function bootUi(withScenes = false, audioEnv = {}) {
   const elements = new Map(), warnings = [], stored = new Map(), scenes = [], writes = [], documentHandlers = new Map();
   function element() {
     const handlers = new Map();
@@ -55,7 +55,7 @@ async function bootUi(withScenes = false) {
     startHunt() { this.active = true; options.onHuntChange?.(); return true; }, endHunt() { this.active = false; options.onHuntChange?.(); return true; },
     setSpeed() {}, start() {}, pause() {}, destroy() { this.destroyed = true; } }; scenes.push(scene); return scene; } };
   const sandbox = {
-    window: { WishCore: C, WishSheets: Sheets, WishAppearance: require('../appearance.js'),
+    window: { WishCore: C, WishSheets: Sheets, WishAppearance: require('../appearance.js'), ...audioEnv,
       ...(withScenes ? { ForestScene: factory, CosmicSpace: factory } : {}),
       localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
       crypto: require('node:crypto').webcrypto, addEventListener() {} },
@@ -88,6 +88,33 @@ test('gear switches themes and management tabs without writing or changing the a
   get('tabPrizes').emit('click'); assert.equal(get('panelPrizes').hidden, false); assert.equal(get('panelParticipants').hidden, true);
   get('openHistoryButton').emit('click'); assert.equal(get('panelHistory').hidden, false);
   assert.deepEqual(saved, original); assert.equal(writes.length, 0); assert.equal(get('poolCount').textContent, '1');
+});
+
+test('speaker buttons share opt-in and volume settings without altering activity data',async()=>{
+  const audioEnv = {
+    WishSound:require('../soundscape.js'),WishSoundBank:require('../sound-bank.js'),
+    Worker:class { postMessage(){} terminate(){} },
+    AudioContext:class {
+      state='running';
+      createGain(){return {gain:{setTargetAtTime(){}},connect(){}};}
+      async close() {}
+    },setTimeout:()=>1,clearTimeout(){}
+  };
+  const {get,stored,writes,saved,original}=await bootUi(true,audioEnv);
+  assert.equal(get('soundButton').hidden,false);
+  assert.equal(get('soundButton')['aria-pressed'],'false');
+  get('soundButton').emit('click');
+  assert.equal(get('soundEnabled').checked,true);
+  assert.equal(get('showSoundButton')['aria-pressed'],'true');
+  get('spaceViewButton').emit('click');get('scenicMenuButton').emit('click');
+  get('scenicSoundButton').emit('click');
+  assert.equal(get('soundButton')['aria-pressed'],'false');
+  assert.equal(get('soundEnabled').checked,false);
+  get('exitSpaceViewButton').emit('click');get('settingsButton').emit('click');
+  get('effectsVolume').value='23';get('effectsVolume').emit('input');
+  assert.equal(get('effectsLevel').textContent,'23%');
+  assert.deepEqual(JSON.parse(stored.get('wish-sound-v1')),{ambience:40,effects:23});
+  assert.deepEqual(saved,original);assert.equal(writes.length,0);
 });
 
 test('scenic view starts with its controls tucked away and keeps menu, exit and Escape accessible', async () => {

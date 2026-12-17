@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 function rig({ reduced = false, theme = 'forest' } = {}) {
   let now = 0, nextId = 0, focused, reveal, stopped = 0;
-  const timers = new Map(), nodes = new Map(), mediaListeners = new Set();
+  const timers = new Map(), nodes = new Map(), mediaListeners = new Set(), announcements = [];
   function element(tag = 'div', className = '', text = '') {
     const handlers = new Map(), attrs = new Map();
     const el = { tag, className, textContent: text, children: [], hidden: false, style: { setProperty() {} },
@@ -33,6 +33,7 @@ function rig({ reduced = false, theme = 'forest' } = {}) {
   const media = { matches: reduced, addEventListener: (_, fn) => mediaListeners.add(fn), removeEventListener: (_, fn) => mediaListeners.delete(fn) };
   const sandbox = { $, node: element, appearance: { theme }, showDialog: $('showDialog'), fmt: String,
     refreshVoyage() {}, render() {}, clone: structuredClone, demoDraw: value => ({ prize: value, winners: [{ id: 'demo', name: 'จำลองรอบใหม่', details: [] }] }),
+    sound: { reveal: enabled => announcements.push(enabled) },
     matchMedia: () => media, console,
     animateForest: (_, __, fn) => { reveal = fn; return () => { stopped++; }; },
     animateUniverse: (_, __, fn) => { reveal = fn; return () => { stopped++; }; },
@@ -43,7 +44,7 @@ function rig({ reduced = false, theme = 'forest' } = {}) {
   const code = source.slice(source.indexOf('  function showFlight('), source.indexOf('  function animateForest('));
   vm.createContext(sandbox);
   vm.runInContext(`let showing = false, activeShow, resultPresentation, stopFlight = () => {}, revealFlight = () => {};\n${code}\nglobalThis.api = { showFlight, closeShow };`, sandbox);
-  return { $, timers, mediaListeners, api: sandbox.api, reveal: () => reveal(), skip: () => $('skipButton').emit('click'),
+  return { $, timers, mediaListeners, announcements, api: sandbox.api, reveal: () => reveal(), skip: () => $('skipButton').emit('click'),
     get focused() { return focused; }, get stopped() { return stopped; },
     cards: () => $('resultGrid').querySelectorAll('.result-card'),
     reduce() { media.matches = true; [...mediaListeners].forEach(fn => fn(media)); },
@@ -76,6 +77,16 @@ test('ceremony pauses before the prize title, then announces a few winners indiv
   r.tick(3710); assert.equal(r.$('revealActions').hidden, false); assert.equal(r.$('skipButton').hidden, true);
   assert.equal(r.$('resultGrid').getAttribute('aria-busy'), 'false'); assert.equal(r.mediaListeners.size, 0);
   assert.equal(r.focused, r.$('revealTitle')); assert.deepEqual(result, before);
+});
+
+test('the prize chime follows the title once even on skip, while viewing history stays quiet', () => {
+  const r = rig();
+  r.api.showFlight(draw(3), true); r.reveal(); r.tick(849);
+  assert.deepEqual(r.announcements, []);
+  r.skip(); r.skip(); r.tick(5000);
+  assert.deepEqual(r.announcements, [true]);
+  r.api.showFlight(draw(2), false, true);
+  assert.deepEqual(r.announcements, [true, false]);
 });
 
 test('large draws reveal in bounded groups and retain ordered pagination without duplicates', () => {

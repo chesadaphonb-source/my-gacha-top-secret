@@ -16,6 +16,29 @@
   try { if (Appearance) appearance = Appearance.load(window.localStorage); } catch { /* In-memory settings remain available. */ }
   let ambientScene, voyagePaused = appearance.paused, scenicView = false, fastCruise = appearance.speed > 1.25;
   let managementOpener;
+  const soundButtons = ['soundButton', 'scenicSoundButton', 'showSoundButton'];
+  function renderSound({ enabled, supported, ambience, effects }) {
+    for (const id of soundButtons) {
+      $(id).hidden = !supported;
+      $(id).title = enabled ? 'ปิดเสียง' : 'เปิดเสียง';
+      $(id).setAttribute('aria-pressed', String(enabled));
+    }
+    $('soundSettings').hidden = !supported;
+    $('soundEnabled').checked = enabled;
+    for (const [name, value] of Object.entries({ ambience, effects })) {
+      $(name + 'Volume').value = String(value);
+      $(name + 'Level').textContent = value + '%';
+    }
+  }
+  const sound = window.WishSound?.create(window, renderSound, () => toast('เปิดเสียงไม่ได้ ลองกดปุ่มลำโพงอีกครั้ง', true));
+  if (sound) {
+    for (const id of soundButtons) $(id).addEventListener('click', sound.toggle);
+    $('soundEnabled').addEventListener('change', sound.toggle);
+    for (const name of ['ambience', 'effects']) {
+      $(name + 'Volume').addEventListener('input', event => sound.level(name, Number(event.target.value)));
+    }
+    window.addEventListener('pagehide', event => { if (!event.persisted) sound.destroy(); });
+  }
   function refreshNightControls() {
     const forest=appearance.theme==='forest';
     $('forestNightRow').hidden=!forest;$('nightModeButton').hidden=!forest;
@@ -42,6 +65,7 @@
   function refreshVoyage() {
     const reduced = ambientScene?.getStats().reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
     const unavailable = !ambientScene?.available;
+    sound?.setScene({ theme: appearance.theme, night: appearance.forestNight, paused: voyagePaused, hidden: document.hidden, showing });
     document.body.classList.toggle('motion-paused', !!(voyagePaused || showing || document.hidden || reduced || unavailable));
     if (voyagePaused || showing || document.hidden || reduced) ambientScene?.pause(); else ambientScene?.start();
     for (const id of ['motionButton', 'scenicPauseButton']) {
@@ -107,6 +131,7 @@
       const onHuntChange = () => refreshHuntControls();
       const options = { cockpit: false, onAssetError: () => toast('ภาพฉากโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) };
       options.onHuntChange = onHuntChange;
+      options.onHuntMotion = sound?.hunt;
       options.night = appearance.forestNight;
       if (Appearance) ambientScene = Appearance.replaceScene(previous, appearance.theme, $('spaceCanvas'), factories, options);
       else { previous?.destroy(); if (!factories[appearance.theme]?.create) throw new Error('Scene renderer is unavailable'); ambientScene = factories[appearance.theme].create($('spaceCanvas'), options); }
@@ -453,13 +478,13 @@
     revealFlight = (instant = false) => {
       if (revealed) { if (instant) resultPresentation?.finish(); return; } revealed = true;
       $('flightCaption').hidden = true;
-      resultPresentation = presentResults(draw, preview, { instant: instant || immediate });
+      resultPresentation = presentResults(draw, preview, { instant: instant || immediate, announce: !immediate });
     };
-    try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight, appearance.forestNight) : animateUniverse(draw.prize.color, () => revealed, revealFlight); }
+    try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight, appearance.forestNight, sound) : animateUniverse(draw.prize.color, () => revealed, revealFlight, sound); }
     catch (error) { console.warn('Warp animation unavailable:', error.message); stopFlight = () => {}; revealFlight(true); }
     if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) revealFlight(true);
   }
-  function presentResults(draw, preview, { instant = false } = {}) {
+  function presentResults(draw, preview, { instant = false, announce = true } = {}) {
     const forest = appearance.theme === 'forest', winners = draw.winners, limit = Math.min(100, winners.length);
     const grid = $('resultGrid'), timers = new Set(); let cancelled = false, complete = false, titleShown = false, inserted = 0;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -473,6 +498,7 @@
     $('skipButton').hidden = false; $('skipButton').textContent = 'แสดงผลทั้งหมด';
     function showTitle(animate) {
       if (titleShown) return; titleShown = true;
+      sound?.reveal(announce);
       showDialog.classList.remove('forest-charging');
       showDialog.classList.toggle('result-intro', animate);
       $('revealPanel').hidden = false; $('revealTitle').focus({ preventScroll: true });
@@ -543,7 +569,7 @@
   $('replayButton').addEventListener('click', () => { const prize = clone(activeShow.draw.prize); showFlight(demoDraw(prize), true); });
   showDialog.addEventListener('cancel', event => { event.preventDefault(); if (showDialog.classList.contains('result-presenting') || $('revealPanel').hidden) revealFlight(true); else closeShow(); });
 
-  function animateForest(hex, isRevealed, reveal, initialNight = false) {
+  function animateForest(hex, isRevealed, reveal, initialNight = false, audio) {
     const canvas = $('warpCanvas');
     if (!canvas.getContext('2d') || !window.ForestScene?.create) { reveal(true); return () => {}; }
     const scene = window.ForestScene.create(canvas, { autoStart: false, night: initialNight });
@@ -559,6 +585,7 @@
       const state = effects?.sample(elapsed) || { progress: Math.min(1,elapsed/23), phase: elapsed<6?0:elapsed<12?1:elapsed<18?2:elapsed<21.5?3:4, sunset: Math.min(1,elapsed/3), night: Math.max(0,Math.min(1,(elapsed-3.2)/7.3)), moonlight: Math.max(0,Math.min(1,(elapsed-7)/5)), fog: .025, reveal: elapsed>=23 };
       if (state.reveal && !isRevealed()) reveal();
       const revealed = isRevealed();
+      if (!revealed) audio?.ceremony(elapsed);
       if (revealed && revealedAt === null) revealedAt = now;
       const age = revealedAt === null ? 0 : (now-revealedAt)/1000;
       const layers=effects?.paintLayer?{far:()=>effects.paintLayer('far',elapsed,{revealed,age}),mid:()=>effects.paintLayer('mid',elapsed,{revealed,age})}:null;
@@ -573,7 +600,7 @@
   }
 
   // One continuous canvas journey: orbiting dust -> spiral gate -> light-speed -> constellation.
-  function animateUniverse(hex, isRevealed, reveal) {
+  function animateUniverse(hex, isRevealed, reveal, audio) {
     const canvas = $('warpCanvas'), ctx = canvas.getContext('2d');
     if (!ctx || !window.CosmicSpace?.create) { reveal(true); return () => {}; }
     const universe = window.CosmicSpace.create(canvas, { autoStart: false });
@@ -595,6 +622,7 @@
       const elapsed = (now - start) / 1000, t = Math.min(elapsed / 6.6, 1);
       let revealed = isRevealed();
       if (t >= 1 && !revealed) { reveal(); revealed = true; }
+      if (!revealed) audio?.ceremony(elapsed);
       if (revealed && revealedAt === null) revealedAt = now;
       const cx = width / 2, cy = height * .42, radius = Math.min(width * .26, height * .25), speed = t < .35 ? 0 : Math.pow((t - .35) / .65, 2);
       universe.paint((now - lastSpaceFrame) / 1000, { speed: revealed ? .25 : 1 + speed, warp: revealed ? 0 : speed });

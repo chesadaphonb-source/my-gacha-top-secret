@@ -65,6 +65,10 @@
     function notifyHunt(){
       const s=ecosystem?.getStats(),key=[huntReady(),s?.active,s?.phase].join(':');
       if(key!==lastHuntStatus){lastHuntStatus=key;options.onHuntChange?.();}
+      if(s?.active && options.onHuntMotion) {
+        const view=habitat.view;
+        options.onHuntMotion(s, ((s.fox.x-view.left)/(view.right-view.left)-.5)*1.45);
+      }
     }
     function resize() {
       width = Math.max(1, env.innerWidth || 1280); height = Math.max(1, env.innerHeight || 720);
