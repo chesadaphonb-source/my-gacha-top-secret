@@ -15,12 +15,17 @@
     const prizes = defaults.map(([name, count, color]) => ({ id: uid(), name, count, color }));
     return { version: 1, revision: 0, sessionId: uid(), total: 0, participants: [], prizes, draws: [], selectedPrizeId: prizes[0].id, source: '', importedAt: null, pin: null };
   }
-  function parseCSV(text) {
+  function parseCSV(text, { reviewDuplicates = false } = {}) {
     text = text.replace(/^\uFEFF/, '');
-    const rows = [];
+    const rows = [], rowNumbers = [];
+    let sheetRow = 1;
     let row = [], cell = '', quoted = false, closed = false;
     const pushCell = () => { row.push(cell.trim()); cell = ''; closed = false; };
-    const pushRow = () => { pushCell(); if (row.some(value => value !== '')) rows.push(row); row = []; };
+    const pushRow = () => {
+      pushCell();
+      if (row.some(value => value !== '')) { rows.push(row); rowNumbers.push(sheetRow); }
+      row = []; sheetRow++;
+    };
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
       if (quoted) {
@@ -38,19 +43,31 @@
     pushRow();
     if (rows.length < 2) throw new Error('CSV ต้องมีหัวตารางและรายชื่ออย่างน้อย 1 คน');
     const headers = rows.shift();
+    rowNumbers.shift();
     if (headers.length < 2) throw new Error('ต้องมีอย่างน้อย 2 คอลัมน์: รหัส และชื่อ');
     if (headers.some(h => !h) || new Set(headers).size !== headers.length) throw new Error('หัวคอลัมน์ต้องไม่ว่างและไม่ซ้ำกัน');
     if (rows.length > MAX_PEOPLE) throw new Error('รองรับผู้เข้าร่วมสูงสุด 20,000 คนต่อกิจกรรม');
-    const ids = new Set();
-    const participants = rows.map((values, index) => {
-      if (values.length !== headers.length) throw new Error(`แถวข้อมูล ${index + 1}: จำนวนคอลัมน์ไม่ตรงกับหัวตาราง`);
+    const ids = new Map(), participants = [], duplicates = [];
+    rows.forEach((values, index) => {
+      const number = rowNumbers[index];
+      if (values.length !== headers.length) throw new Error(`แถวที่ ${number} มี ${values.length} คอลัมน์ หัวตารางมี ${headers.length} คอลัมน์`);
       const [id, name] = values;
-      if (!id || !name) throw new Error(`แถวข้อมูล ${index + 1}: รหัสและชื่อต้องไม่ว่าง`);
-      if (ids.has(id)) throw new Error(`พบรหัสซ้ำ: ${id} กรุณาแก้ไขชีตก่อนโหลด`);
-      ids.add(id);
-      return { id, name, details: values.slice(2).map((value, i) => ({ label: headers[i + 2], value })).filter(d => d.value && d.value !== '-') };
+      if (!id || !name) throw new Error(`แถวที่ ${number} กรุณากรอกรหัสและชื่อให้ครบ`);
+      const first = ids.get(id);
+      if (first !== undefined) {
+        const original = rowNumbers[first];
+        if (!values.every((value, i) => value === rows[first][i])) {
+          throw new Error(`แถวที่ ${original} และ ${number} ใช้รหัสเดียวกัน แต่ชื่อหรือรายละเอียดต่างกัน กรุณาตรวจสองแถวนี้ก่อนนำเข้า`);
+        }
+        if (!reviewDuplicates) throw new Error(`พบรหัสซ้ำในแถวที่ ${original} และ ${number} กรุณาตรวจรายชื่อก่อนโหลด`);
+        duplicates.push({ original, repeated: number });
+        return;
+      }
+      ids.set(id, index);
+      participants.push({ id, name, details: values.slice(2).map((value, i) => ({ label: headers[i + 2], value })).filter(d => d.value && d.value !== '-') });
     });
-    return { headers, participants };
+    const result = { headers, participants };
+    return reviewDuplicates ? { ...result, rowCount: rows.length, duplicates } : result;
   }
   function normalizeSheetURL(value) {
     let url;
@@ -58,6 +75,9 @@
     if (url.protocol !== 'https:') throw new Error('ลิงก์ CSV ต้องเริ่มต้นด้วย https://');
     if (url.hostname === 'docs.google.com') {
       if (/\/pub(?:html)?\/?$/.test(url.pathname)) {
+        const tab = new URLSearchParams(url.hash.slice(1)).get('gid');
+        if (tab && !url.searchParams.has('gid')) url.searchParams.set('gid', tab);
+        url.hash = '';
         url.pathname = url.pathname.replace(/pubhtml\/?$/, 'pub'); url.searchParams.set('output', 'csv');
       } else {
         const match = url.pathname.match(/^\/spreadsheets\/d\/([^/]+)(?:\/|$)/);
@@ -65,6 +85,7 @@
           const gid = url.searchParams.get('gid') || new URLSearchParams(url.hash.slice(1)).get('gid') || '0';
           url = new URL(`https://docs.google.com/spreadsheets/d/${match[1]}/gviz/tq`);
           url.searchParams.set('tqx', 'out:csv'); url.searchParams.set('gid', gid);
+          url.searchParams.set('headers', '1');
         }
       }
     }

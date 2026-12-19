@@ -6,7 +6,7 @@
   const frames = seconds => Math.round(seconds * rate);
   const clamp = x => Math.max(0, Math.min(1, x));
   const lengths = { stream: 11.8, day: 23.7, night: 17.2, cabin: 12, step: .24, leaves: .98,
-    glow: 6.4, wings: 9.9, warp: 6.6, prize: 3.6 };
+    glow: 6.4, wings: 9.9, warp: 6.6, prize: 3.6, plate: .62, toss: .4, splat: .56 };
   const beds = ['stream', 'day', 'night', 'cabin'];
 
   function render(name) {
@@ -150,6 +150,24 @@
           rustle(.1,6.45,pan,.77,60,720);
           rustle(3.1,3.5,pan,.15,520,4800);
           voice(0,6.55,pan,.053,(t,u)=>sin(tau*(73*t+2.3*t*t*t+pan*t*.2))*sin(Math.PI*u)**2);
+        }
+        break;
+      case 'plate':
+        rustle(0,.058,0,.87,120,660);
+        bell(.012,1210,.11,-.13,.072);
+        bell(.03,1880,.059,.14,.055);
+        break;
+      case 'toss':
+        rustle(0,.34,0,.53,120,950);
+        voice(.01,.31,0,.058,(t,u)=>sin(tau*(225*t+480*t*t))*sin(Math.PI*u)**2);
+        break;
+      case 'splat':
+        rustle(0,.1,0,1.35,90,980);
+        rustle(.017,.24,0,.24,640,4700);
+        for (let i=0;i<17;i++) {
+          const f=range(140,570);
+          voice(.008+.29*random()**2,.115,range(-.7,.7),.077,(t,u)=>
+            sin(tau*f*t*(1+.55*u))*sin(Math.PI*u)*(1-u));
         }
         break;
       case 'prize':

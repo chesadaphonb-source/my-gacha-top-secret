@@ -35,6 +35,11 @@ function rig({ reduced = false, theme = 'forest' } = {}) {
     refreshVoyage() {}, render() {}, clone: structuredClone, demoDraw: value => ({ prize: value, winners: [{ id: 'demo', name: 'จำลองรอบใหม่', details: [] }] }),
     sound: { reveal: enabled => announcements.push(enabled) },
     matchMedia: () => media, console,
+    window: { PicnicScene: { play(_canvas,options) {
+      reveal=options.reveal;
+      options.onPhase('FOOD FIGHT','เริ่มปาอาหาร');
+      return () => { stopped++; };
+    } } },
     animateForest: (_, __, fn) => { reveal = fn; return () => { stopped++; }; },
     animateUniverse: (_, __, fn) => { reveal = fn; return () => { stopped++; }; },
     setTimeout(fn, delay) { timers.set(++nextId, { fn, at: now + delay }); return nextId; },
@@ -61,6 +66,21 @@ function rig({ reduced = false, theme = 'forest' } = {}) {
 function draw(count) {
   return { prize: { name: 'รางวัลแห่งลานป่า', color: '#d8b65d' }, winners: Array.from({ length: count }, (_, i) => ({ id: String(i + 1).padStart(3, '0'), name: `ผู้โชคดี ${i + 1}`, details: [{ label: 'สังกัด', value: 'สิ่งแวดล้อม' }] })) };
 }
+test('picnic preview and real draws both keep names hidden until the scene finishes', () => {
+  for (const preview of [true,false]) {
+    const r=rig({theme:'picnic'}), data=draw(2);
+    r.api.showFlight(data,preview);
+    assert.equal(r.$('flightPhase').textContent,'FOOD FIGHT');
+    assert.equal(r.$('revealPanel').hidden,true);
+    assert.equal(r.cards().length,0);
+    r.reveal();r.tick(1449);
+    assert.equal(r.cards().length,0);
+    r.tick(1450);assert.equal(r.cards().length,1);
+    r.skip();assert.equal(r.cards().length,2);
+    r.api.closeShow();assert.equal(r.stopped,1);
+  }
+});
+
 
 test('ceremony pauses before the prize title, then announces a few winners individually', () => {
   const r = rig(), result = draw(3), before = structuredClone(result);

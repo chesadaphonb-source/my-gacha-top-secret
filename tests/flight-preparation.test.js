@@ -42,6 +42,22 @@ test('drawing waits for image readiness before confirmation or consuming any par
   assert.equal(r.api.isBusy(),false);assert.equal(r.$('assetPreparation').hidden,true);
 });
 
+test('picnic blocks a missing renderer and waits for atlases on Preview and real draws',async()=>{
+  for(const method of ['startPreview','startDraw']){
+    const r=rig();
+    r.appearance.theme='picnic';
+    await assert.rejects(r.api[method](),/ยังไม่ได้สุ่มรางวัล/);
+    r.window.PicnicScene={play(){}};
+    const pending=r.api[method]();
+    assert.equal(r.events.theme,'picnic');
+    assert.equal(r.events.mutations,0);
+    assert.equal(r.events.shows.length,0);
+    r.ready();await pending;
+    assert.equal(r.events.mutations,method==='startPreview'?0:1);
+    assert.equal(r.events.shows[0].preview,method==='startPreview');
+  }
+});
+
 test('an image preparation failure leaves the draw unchanged and allows a retry',async()=>{
   const r=rig(),draw=r.api.startDraw(),rejected=assert.rejects(draw,/image failed/);
   r.fail(new Error('image failed'));await rejected;

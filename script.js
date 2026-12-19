@@ -47,7 +47,7 @@
     $('nightModeButton').disabled=!ambientScene?.available||showing;
     $('nightModeButton').textContent=appearance.forestNight?'☀ กลับกลางวัน':'☾ ชมกลางคืน';
     $('nightModeButton').setAttribute('aria-pressed',String(!!appearance.forestNight));
-    $('previewButton').textContent=forest?'▷ Preview':'▷ Preview · วาร์ป';
+    $('previewButton').textContent=forest?'▷ Preview':appearance.theme==='picnic'?'▷ Preview · ปิกนิก':'▷ Preview · วาร์ป';
   }
   function setForestNight(value) {
     if(appearance.theme!=='forest'||showing)return;
@@ -84,6 +84,7 @@
   }
   function setScenicView(value) {
     scenicView = value; document.body.classList.toggle('scenic-mode', value);
+    ambientScene?.refreshLayout?.();
     $('mainContent').inert = value; document.querySelector('.topbar').inert = value;
     $('scenicMenuButton').hidden = !value; setScenicControls(false);
     (value ? $('scenicMenuButton') : $('spaceViewButton')).focus({ preventScroll: true });
@@ -105,21 +106,24 @@
     appearance = Appearance ? Appearance.normalize(next) : next;
     voyagePaused = appearance.paused; fastCruise = appearance.speed > 1.25;
     document.body.dataset.theme = appearance.theme;
-    const forest = appearance.theme === 'forest';
-    document.title = forest ? 'Forest Wish · สวนแห่งความโชคดี' : 'Cosmic Wish · ห้องควบคุมการสุ่ม';
-    $('themeMeta').setAttribute('content', forest ? '#edf0df' : '#071426');
-    $('brandSymbol').textContent = forest ? '❧' : '✦'; $('brandName').textContent = forest ? 'FOREST WISH' : 'COSMIC WISH';
-    $('brandTagline').textContent = forest ? 'A LITTLE NATURE. A LITTLE LUCK.' : 'YOUR JOURNEY THROUGH THE STARS';
-    $('themeEyebrow').textContent = forest ? 'WELCOME TO THE CLEARING' : 'WELCOME ABOARD · COSMIC–01';
-    $('themeTitle').textContent = forest ? 'สวนแห่งความโชคดี' : 'ออกเดินทางสู่ความโชคดี';
-    $('themeSubtitle').textContent = forest ? 'พักชมสัตว์เดินเล่น แล้วมาพบผู้โชคดีคนต่อไปด้วยกัน' : 'นั่งยานล่องชมดาว แล้ววาร์ปไปพบผู้โชคดีคนต่อไป';
-    $('drawHeading').textContent = forest ? 'ของขวัญจากลานป่า' : 'WARP CONTROL';
-    $('drawButton').textContent = forest ? '✿ เริ่มสุ่มรางวัล' : '✦ เริ่มสุ่ม · WARP';
-    $('previewButton').textContent = '▷ Preview';
-    $('spaceViewButton').textContent = forest ? '❧ ชมลานป่า' : '✧ ชมอวกาศ';
-    $('scenicHeading').textContent = forest ? 'FOREST OBSERVATION' : 'OBSERVATION DECK';
-    $('scenicHint').textContent = forest ? 'พักชมสัตว์และธรรมชาติในลานป่า' : 'ขยับเมาส์เพื่อมองรอบยาน';
-    $('themeForest').checked = forest; $('themeSpace').checked = !forest;
+    const space = appearance.theme === 'space', picnic = appearance.theme === 'picnic';
+    const title = space ? 'ออกเดินทางสู่ความโชคดี' : picnic ? 'ปิกนิกหน้าบ้านหมี' : 'สวนแห่งความโชคดี';
+    document.title = space ? 'Cosmic Wish · ห้องควบคุมการสุ่ม' : 'Forest Wish · ' + title;
+    $('themeMeta').setAttribute('content', space ? '#071426' : picnic ? '#f6ebce' : '#edf0df');
+    $('brandSymbol').textContent = space ? '✦' : picnic ? '✿' : '❧';
+    $('brandName').textContent = space ? 'COSMIC WISH' : 'FOREST WISH';
+    $('brandTagline').textContent = space ? 'YOUR JOURNEY THROUGH THE STARS' : 'A LITTLE NATURE. A LITTLE LUCK.';
+    $('themeEyebrow').textContent = space ? 'WELCOME ABOARD · COSMIC–01' : picnic ? 'A WOODLAND PICNIC' : 'WELCOME TO THE CLEARING';
+    $('themeTitle').textContent = title;
+    $('themeSubtitle').textContent = space ? 'นั่งยานล่องชมดาว แล้ววาร์ปไปพบผู้โชคดีคนต่อไป' : picnic ? 'มาช่วยเพื่อน ๆ จัดโต๊ะกัน ระวังมะเขือเทศลอยมานะ!' : 'พักชมสัตว์เดินเล่น แล้วมาพบผู้โชคดีคนต่อไปด้วยกัน';
+    $('drawHeading').textContent = space ? 'WARP CONTROL' : picnic ? 'ของขวัญจากบ้านหมี' : 'ของขวัญจากลานป่า';
+    $('drawButton').textContent = space ? '✦ เริ่มสุ่ม · WARP' : '✿ เริ่มสุ่มรางวัล';
+    $('spaceViewButton').textContent = space ? '✧ ชมอวกาศ' : picnic ? '✿ ชมหน้าบ้านหมี' : '❧ ชมลานป่า';
+    $('scenicHeading').textContent = space ? 'OBSERVATION DECK' : picnic ? 'A WOODLAND PICNIC' : 'FOREST OBSERVATION';
+    $('scenicHint').textContent = space ? 'ขยับเมาส์เพื่อมองรอบยาน' : picnic ? 'ดูเพื่อน ๆ เล่นกันหน้าบ้านหมี' : 'พักชมสัตว์และธรรมชาติในลานป่า';
+    $('themeForest').checked = appearance.theme === 'forest';
+    $('themeSpace').checked = space;
+    $('themePicnic').checked = picnic;
     window.WishAssets?.prepare(appearance.theme).catch(()=>{});
     $('sceneSpeed').value = String(appearance.speed);
     $('speedReadout').textContent = appearance.speed < 1 ? 'นุ่มนวล' : appearance.speed > 1 ? 'คึกคัก' : 'ปกติ';
@@ -127,7 +131,7 @@
     $('sceneSpeedButton').setAttribute('aria-pressed', String(fastCruise));
     const previous = ambientScene; ambientScene = null;
     try {
-      const factories = { forest: window.ForestScene, space: window.CosmicSpace };
+      const factories = { forest: window.ForestScene, space: window.CosmicSpace, picnic: window.PicnicScene };
       const onHuntChange = () => refreshHuntControls();
       const options = { cockpit: false, onAssetError: () => toast('ภาพฉากโหลดไม่ครบ ลองรีเฟรชด้วย Ctrl + F5', true) };
       options.onHuntChange = onHuntChange;
@@ -208,7 +212,8 @@
     if (pinChanged) locked = !!state.pin;
     if (showing) closeShow();
     if (actionDialog.open) closeAction(null);
-    if (state.source.startsWith('https://')) $('sheetUrl').value = state.source;
+    $('sheetUrl').value = state.source.startsWith('https://') ? state.source : '';
+    csvStatus('');
     render();
     toast('อัปเดตกิจกรรมล่าสุดจากอีกแท็บแล้ว');
   }
@@ -247,7 +252,7 @@
     $('previewButton').disabled = unavailable || !prize;
     $('drawButton').disabled = controlsOff || !count || state.participants.length < count;
     $('prizeSelect').disabled = unavailable;
-    for (const id of ['themeForest', 'themeSpace']) $(id).disabled = unavailable;
+    for (const id of ['themeForest', 'themeSpace', 'themePicnic']) $(id).disabled = unavailable;
     $('selectedName').textContent = prize?.name || 'เพิ่มรางวัลเพื่อเริ่มต้น';
     document.querySelector('.draw-panel').style.setProperty('--prize-color', prize?.color || '#8b5cf6');
     $('drawCount').textContent = fmt(count); $('poolCount').textContent = fmt(state.participants.length);
@@ -276,7 +281,13 @@
       row.append(swatch, pick, amount, edit, remove); return row;
     }));
     $('prizeSummary').textContent = `${fmt(state.prizes.length)} ประเภท · ${fmt(state.prizes.reduce((sum, p) => sum + p.count, 0))} รางวัล`;
-    $('sourceSummary').textContent = state.total ? `โหลดแล้ว ${fmt(state.total)} คน · ${new Date(state.importedAt).toLocaleDateString('th-TH')}` : 'ยังไม่ได้โหลดรายชื่อ';
+    const rows = Number.isInteger(state.sourceRows) && state.sourceRows >= state.total ? state.sourceRows : state.total;
+    $('sourceSummary').textContent = state.total
+      ? [state.source.startsWith('ไฟล์: ') ? state.source : 'รายชื่อที่นำเข้า',
+         ...(rows > state.total ? [`${fmt(rows)} แถว`, `ข้าม ${fmt(rows - state.total)} แถวซ้ำ`] : []),
+         `${fmt(state.total)} รหัสไม่ซ้ำ`, `ยังมีสิทธิ์ ${fmt(state.participants.length)} คน`,
+         new Date(state.importedAt).toLocaleDateString('th-TH')].join(' · ')
+      : 'ยังไม่ได้โหลดรายชื่อ';
     $('sampleWrap').hidden = !state.participants.length;
     $('sampleRows').replaceChildren(...state.participants.slice(0, 3).map(p => {
       const row = node('div', 'sample-row'); row.append(node('code', '', p.id), node('span', '', p.name)); return row;
@@ -345,7 +356,8 @@
         }
       };
       actionDialog.showModal();
-      if (fields.length) inputs[fields[0].key].focus(); else $('dialogCancel').focus();
+      if (fields.length) inputs[fields[0].key].focus(); else $('dialogCancel').focus({ preventScroll: true });
+      actionDialog.scrollTop = 0;
     });
   }
   $('dialogCancel').addEventListener('click', () => closeAction(null));
@@ -384,42 +396,111 @@
       await mutate(s => { s.prizes = s.prizes.filter(p => p.id !== id); if (s.selectedPrizeId === id) s.selectedPrizeId = s.prizes[0].id; return s; }); toast('ลบรางวัลแล้ว');
     } });
   }
+  // A modal covers the page-level toast. Keep import errors beside the file picker.
+  function csvStatus(message, error = false) {
+    const status = $('csvStatus');
+    status.textContent = message;
+    status.classList.toggle('error', error);
+    status.hidden = !message;
+  }
+  function backupActivity() {
+    if (locked || busy) return;
+    const backup = { ...state, pin: null };
+    download(JSON.stringify(backup, null, 2), 'application/json', 'cosmic-wish-backup.json');
+  }
   async function importCSV(text, source) {
     if (locked) throw new Error('กรุณาปลดล็อกการควบคุมก่อน');
-    if (/^\s*(?:<!doctype|<html)/i.test(text)) throw new Error('ลิงก์ส่งกลับเป็นหน้าเว็บ กรุณาเผยแพร่ชีตเป็น CSV หรือเลือกไฟล์ CSV จากเครื่อง');
-    const parsed = C.parseCSV(text);
-    await formDialog({ title: 'ตรวจรายชื่อก่อนเริ่ม', description: `พบผู้เข้าร่วม ${fmt(parsed.participants.length)} คน · ${parsed.headers.length} คอลัมน์\n${state.total ? 'การโหลดชุดนี้จะแทนที่รายชื่อและล้างผลการสุ่มของกิจกรรมปัจจุบัน กรุณาสำรองข้อมูลก่อนยืนยัน' : 'ตรวจตัวอย่างรายชื่อ แล้วกดยืนยันเพื่อนำเข้ากิจกรรม'}`, confirm: 'ยืนยันใช้รายชื่อชุดนี้',
-      decorate: container => { const preview = node('div', 'import-preview'); parsed.participants.slice(0, 5).forEach(p => preview.append(node('p', '', `${p.id} · ${p.name}`))); container.append(preview); },
+    if (/^\s*(?:<!doctype|<html)/i.test(text)) throw new Error('ลิงก์ส่งกลับเป็นหน้าเว็บ กรุณาตรวจสิทธิ์อ่านชีต หรือเลือกไฟล์ CSV จากเครื่อง');
+    const { participants, rowCount, duplicates } = C.parseCSV(text, { reviewDuplicates: true });
+    const count = fmt(participants.length), skipped = duplicates.length;
+    const summary = `${fmt(rowCount)} แถวข้อมูล · ${count} รหัสไม่ซ้ำ`;
+    const sourceLabel = source.startsWith('ไฟล์: ') ? source : 'รายชื่อจากลิงก์ CSV';
+    const warning = state.total ? 'ยืนยันแล้วจะแทนที่รายชื่อปัจจุบันและล้างผลสุ่มเดิม' : 'ตรวจตัวอย่างรายชื่อก่อนยืนยัน';
+    const confirmed = await formDialog({
+      title: skipped ? `พบ ${fmt(skipped)} แถวซ้ำ` : 'ตรวจรายชื่อก่อนเริ่ม',
+      description: [sourceLabel, summary, skipped ? 'ข้อมูลตรงกันทุกคอลัมน์ ระบบจะเก็บแถวแรกไว้ ให้สิทธิ์รหัสละ 1 ครั้ง' : '', warning].filter(Boolean).join('\n'),
+      confirm: skipped ? `ข้ามแถวซ้ำและใช้ ${count} คน` : 'ยืนยันใช้รายชื่อชุดนี้',
+      decorate: container => {
+        if (skipped) {
+          const details = node('details', 'csv-duplicates');
+          details.open = skipped <= 10;
+          const pairs = node('div');
+          const limit = 100;
+          duplicates.slice(0, limit).forEach(({ original, repeated }) => {
+            pairs.append(node('p', '', `เก็บแถว ${fmt(original)} · ข้ามแถว ${fmt(repeated)}`));
+          });
+          if (skipped > limit) pairs.append(node('p', '', `อีก ${fmt(skipped - limit)} แถวซ้ำ`));
+          details.append(node('summary', '', `ตรวจเลขแถวซ้ำในชีต (${fmt(skipped)} แถว)`), pairs);
+          container.append(details);
+        }
+        if (state.total) {
+          const backup = node('button', 'button quiet csv-backup', 'สำรองกิจกรรมเดิมก่อน');
+          backup.type = 'button';
+          backup.addEventListener('click', backupActivity);
+          container.append(backup);
+        }
+        const preview = node('div', skipped ? 'import-preview compact-preview' : 'import-preview');
+        participants.slice(0, skipped ? 3 : 5).forEach(p => preview.append(node('p', '', `${p.id} · ${p.name}`)));
+        container.append(preview);
+      },
       submit: async () => {
-        await mutate(s => ({ ...s, sessionId: crypto.randomUUID(), participants: parsed.participants, total: parsed.participants.length, draws: [], source, importedAt: new Date().toISOString() }));
-        toast(`โหลดรายชื่อ ${fmt(parsed.participants.length)} คนแล้ว`);
+        await mutate(s => ({ ...s, sessionId: crypto.randomUUID(), participants, total: participants.length,
+          sourceRows: rowCount, draws: [], source, importedAt: new Date().toISOString() }));
+        $('sheetUrl').value = source.startsWith('https://') ? source : '';
       }
     });
+    csvStatus(confirmed ? `นำเข้าสำเร็จ · ${summary}` : 'ยกเลิกการนำเข้าแล้ว ข้อมูลกิจกรรมยังเหมือนเดิม');
   }
-  async function loadSheet() {
-    if (locked || busy || showing) return;
-    let text, url;
+
+  const csvLimit = 10 * 1024 * 1024;
+  async function loadSheet(file = null) {
+    if (locked || busy || showing || sheetSending) return;
+    let text, source;
+    const revision = state.revision;
+    busy = true; render();
+    csvStatus('กำลังตรวจรายชื่อ…');
     try {
-      url = C.normalizeSheetURL($('sheetUrl').value.trim());
-      busy = true; render(); $('loadButton').textContent = 'กำลังโหลด…';
-      const response = await fetch(url, { signal: AbortSignal.timeout(25000), credentials: 'omit', cache: 'no-store' });
-      if (!response.ok) throw new Error(`โหลดชีตไม่ได้ (${response.status}) กรุณาตรวจการเผยแพร่และสิทธิ์เข้าถึง`);
-      if (Number(response.headers.get('content-length')) > 10 * 1024 * 1024) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
-      text = await response.text();
-      if (new Blob([text]).size > 10 * 1024 * 1024) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
-    } catch (error) { toast(error.name === 'TimeoutError' ? 'โหลดชีตนานเกินไป กรุณาลองใหม่' : error.message === 'Failed to fetch' ? 'เข้าถึง CSV ไม่ได้ กรุณาตรวจอินเทอร์เน็ต/การเผยแพร่ชีต หรือเลือกไฟล์ CSV จากเครื่อง' : error.message, true); }
-    finally { busy = false; $('loadButton').textContent = 'โหลดรายชื่อ'; render(); if (pendingSync) { pendingSync = false; await syncState(); } }
-    if (text !== undefined) await importCSV(text, url).catch(error => toast(error.message, true));
+      if (file) {
+        if (file.size > csvLimit) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
+        source = `ไฟล์: ${file.name}`;
+        text = await file.text();
+      } else {
+        source = C.normalizeSheetURL($('sheetUrl').value.trim());
+        $('loadButton').textContent = 'กำลังโหลด…';
+        const response = await fetch(source, { signal: AbortSignal.timeout(25000), credentials: 'omit', cache: 'no-store' });
+        if (!response.ok) throw new Error(`โหลดชีตไม่ได้ (${response.status}) กรุณาตรวจการเผยแพร่และสิทธิ์เข้าถึง`);
+        if (Number(response.headers.get('content-length')) > csvLimit) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
+        const body = await response.blob();
+        if (body.size > csvLimit) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB');
+        text = await body.text();
+      }
+    } catch (error) {
+      const reason = error.name === 'TimeoutError' ? 'โหลดชีตนานเกินไป กรุณาลองใหม่'
+        : error.message === 'Failed to fetch' ? 'เข้าถึงลิงก์ไม่ได้ ตรวจการเผยแพร่ชีตหรือเลือกไฟล์ CSV จากเครื่อง' : error.message;
+      csvStatus(`นำเข้าไม่สำเร็จ · ${reason} · ยังไม่ได้เปลี่ยนรายชื่อ`, true);
+      return;
+    } finally {
+      busy = false; $('loadButton').textContent = 'โหลดรายชื่อ'; render();
+      if (pendingSync) { pendingSync = false; await syncState(); }
+    }
+    if (state.revision !== revision) return csvStatus('กิจกรรมเปลี่ยนจากแท็บอื่น กรุณาตรวจข้อมูลล่าสุดแล้วโหลดอีกครั้ง', true);
+    if (!$('managementDialog').open) return csvStatus('');
+    csvStatus('');
+    try { await importCSV(text, source); }
+    catch (error) { csvStatus(`นำเข้าไม่สำเร็จ · ${error.message} · ยังไม่ได้เปลี่ยนรายชื่อ`, true); }
   }
 
   function demoDraw(prize) {
-    const names = ['นักเดินทางแห่งแสง', 'ผู้ค้นพบดาวดวงใหม่', 'นักสะสมความโชคดี', 'ผู้พิทักษ์ทางช้างเผือก', 'นักสำรวจจักรวาล', 'เจ้าของคำอธิษฐาน'];
+    const names = appearance.theme === 'picnic'
+      ? ['เจ้าของบ้านใต้ต้นโอ๊ก', 'นักอบพายแอปเปิล', 'เพื่อนบ้านหางฟู', 'น้องหมีเอี๊ยมฟ้า', 'นักปามะเขือเทศ', 'เจ้าของคัพเค้ก']
+      : ['นักเดินทางแห่งแสง', 'ผู้ค้นพบดาวดวงใหม่', 'นักสะสมความโชคดี', 'ผู้พิทักษ์ทางช้างเผือก', 'นักสำรวจจักรวาล', 'เจ้าของคำอธิษฐาน'];
     return { id: 'preview', at: new Date().toISOString(), prize: clone(prize), winners: names.slice(0, Math.min(prize.count, 6)).map((name, i) => ({ id: `DEMO-${String(i + 1).padStart(3, '0')}`, name, details: [{ label: 'ข้อมูล', value: 'รายชื่อจำลองสำหรับ Preview' }] })) };
   }
   async function prepareFlightAssets() {
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && appearance.theme === 'forest') {
-      const renderer = window.ForestReveal;
-      if (!renderer?.create) throw new Error('ฉากสุ่มยังโหลดไม่ครบ กรุณากด Ctrl + F5 เพื่อโหลดเว็บล่าสุด แล้วลองใหม่ · ยังไม่ได้สุ่มรางวัล');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const missing = appearance.theme === 'forest' && !window.ForestReveal?.create ||
+        appearance.theme === 'picnic' && (!window.PicnicScene?.play || !window.WishAssets?.prepare);
+      if (missing) throw new Error('ฉากสุ่มยังโหลดไม่ครบ กรุณากด Ctrl + F5 เพื่อโหลดเว็บล่าสุด แล้วลองใหม่ · ยังไม่ได้สุ่มรางวัล');
     }
     if (!window.WishAssets?.prepare || window.WishAssets.isReady?.(appearance.theme) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     busy = true; render(); $('assetPreparation').hidden = false;
@@ -463,14 +544,15 @@
     if (showing) closeShow();
     activeShow = { draw, preview }; showing = true; refreshVoyage(); render();
     showDialog.style.setProperty('--show-color', draw.prize.color);
-    const forest = appearance.theme === 'forest';
-    showDialog.classList.toggle('forest-charging', forest);
+    const forest = appearance.theme === 'forest', picnic = appearance.theme === 'picnic';
+    showDialog.classList.toggle('forest-charging', forest || picnic);
     showDialog.classList.toggle('forest-evening', forest);
-    $('showBrand').textContent = forest ? '❧ FOREST WISH' : '✦ COSMIC WISH';
+    $('showBrand').textContent = picnic ? '✿ FOREST WISH' : forest ? '❧ FOREST WISH' : '✦ COSMIC WISH';
     $('showMode').textContent = preview ? 'PREVIEW · ไม่บันทึกผล' : 'ผลจริง · บันทึกในเครื่องแล้ว';
     $('showMode').classList.toggle('preview', preview);
     $('flightCaption').hidden = false; $('revealPanel').hidden = true; $('skipButton').hidden = false;
-    $('flightPhase').textContent = forest ? (appearance.forestNight?'MOONLIGHT OVER THE CLEARING':'SUNSET OVER THE CLEARING') : 'WARP DRIVE CHARGING'; $('flightTitle').textContent = forest ? (appearance.forestNight?'แสงจันทร์ส่องลานป่า':'พระอาทิตย์กำลังลับขอบฟ้า') : 'เตรียมระบบขับเคลื่อนวาร์ป';
+    $('flightPhase').textContent = picnic ? 'A WOODLAND PICNIC' : forest ? (appearance.forestNight?'MOONLIGHT OVER THE CLEARING':'SUNSET OVER THE CLEARING') : 'WARP DRIVE CHARGING';
+    $('flightTitle').textContent = picnic ? 'เพื่อน ๆ ช่วยกันจัดโต๊ะ' : forest ? (appearance.forestNight?'แสงจันทร์ส่องลานป่า':'พระอาทิตย์กำลังลับขอบฟ้า') : 'เตรียมระบบขับเคลื่อนวาร์ป';
     $('flightPrize').textContent = draw.prize.name; $('flightProgress').style.width = '0%';
     $('skipButton').textContent = 'ข้ามแอนิเมชัน'; $('revealActions').hidden = true; $('resultAnnouncement').textContent = '';
     $('resultGrid').replaceChildren(); showDialog.showModal(); showDialog.scrollTop = 0;
@@ -480,8 +562,18 @@
       $('flightCaption').hidden = true;
       resultPresentation = presentResults(draw, preview, { instant: instant || immediate, announce: !immediate });
     };
-    try { stopFlight = forest ? animateForest(draw.prize.color, () => revealed, revealFlight, appearance.forestNight, sound) : animateUniverse(draw.prize.color, () => revealed, revealFlight, sound); }
-    catch (error) { console.warn('Warp animation unavailable:', error.message); stopFlight = () => {}; revealFlight(true); }
+    try {
+      if (picnic) {
+        stopFlight = window.PicnicScene.play($('warpCanvas'), {
+          reveal: revealFlight, isRevealed: () => revealed, sound, immediate,
+          onPhase(label, title) { $('flightPhase').textContent = label; $('flightTitle').textContent = title; }
+        });
+      } else if (forest) {
+        stopFlight = animateForest(draw.prize.color, () => revealed, revealFlight, appearance.forestNight, sound);
+      } else {
+        stopFlight = animateUniverse(draw.prize.color, () => revealed, revealFlight, sound);
+      }
+    } catch (error) { console.warn('Animation unavailable:', error.message); stopFlight = () => {}; revealFlight(true); }
     if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches) revealFlight(true);
   }
   function presentResults(draw, preview, { instant = false, announce = true } = {}) {
@@ -490,7 +582,7 @@
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
     const later = (fn, delay) => { const id = setTimeout(() => { timers.delete(id); if (!cancelled && !complete) fn(); }, delay); timers.add(id); };
-    $('revealEyebrow').textContent = preview ? 'PREVIEW · นี่คือรายชื่อจำลอง' : forest ? 'A GIFT FROM THE CLEARING' : 'THE STARS HAVE CHOSEN';
+    $('revealEyebrow').textContent = preview ? 'PREVIEW · นี่คือรายชื่อจำลอง' : appearance.theme === 'picnic' ? 'A GIFT FROM THE PICNIC' : forest ? 'A GIFT FROM THE CLEARING' : 'THE STARS HAVE CHOSEN';
     $('revealTitle').textContent = draw.prize.name;
     $('revealDescription').textContent = preview ? `ตัวอย่าง ${winners.length} ใบ · ไม่ใช้รายชื่อจริงและไม่เปลี่ยนผลกิจกรรม` : `ยินดีกับผู้โชคดีทั้ง ${fmt(winners.length)} คน · ผลบันทึกไว้ในประวัติแล้ว`;
     $('replayButton').hidden = !preview; $('revealActions').hidden = true;
@@ -551,7 +643,7 @@
     const chunk = winners.slice(start, start + count);
     chunk.forEach((p, index) => {
       const card = node('article', animate ? 'result-card' : 'result-card instant-card'); card.style.setProperty('--delay', `${Math.min(index, 3) * stagger}s`);
-      const kicker = node('div', 'card-kicker', appearance.theme === 'forest' ? 'LUCKY GIFT FOUND' : 'LUCKY STAR DISCOVERED'); kicker.setAttribute('aria-hidden', 'true'); card.append(kicker);
+      const kicker = node('div', 'card-kicker', appearance.theme === 'space' ? 'LUCKY STAR DISCOVERED' : 'LUCKY GIFT FOUND'); kicker.setAttribute('aria-hidden', 'true'); card.append(kicker);
       card.append(node('div', 'card-id', p.id), node('h3', '', p.name));
       p.details.forEach(d => card.append(node('p', '', `${d.label}: ${d.value}`))); grid.append(card);
     });
@@ -764,11 +856,11 @@
     const url = URL.createObjectURL(new Blob([content], { type })), a = node('a'); a.href = url; a.download = filename;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  $('loadButton').addEventListener('click', loadSheet);
+  $('loadButton').addEventListener('click', () => loadSheet());
   $('sheetUrl').addEventListener('keydown', event => { if (event.key === 'Enter') loadSheet(); });
   $('csvFile').addEventListener('change', async event => {
     const file = event.target.files[0]; event.target.value = ''; if (!file || locked || busy) return;
-    try { if (file.size > 10 * 1024 * 1024) throw new Error('CSV ต้องมีขนาดไม่เกิน 10 MB'); await importCSV(await file.text(), `ไฟล์: ${file.name}`); } catch (error) { toast(error.message, true); }
+    await loadSheet(file);
   });
   $('restoreFile').addEventListener('change', async event => {
     const file = event.target.files[0]; event.target.value = ''; if (!file || locked || busy) return;
@@ -777,7 +869,7 @@
       const restored = C.validateBackup(JSON.parse(await file.text()));
       await formDialog({ title: 'กู้คืนกิจกรรม?', description: `ผู้เข้าร่วม ${fmt(restored.total)} คน · สุ่มแล้ว ${fmt(restored.draws.length)} ครั้ง\nข้อมูลกิจกรรมปัจจุบันจะถูกแทนที่ โดยคง PIN ของเครื่องนี้ไว้`, confirm: 'กู้คืนกิจกรรม', submit: async () => {
         await mutate(s => ({ ...restored, draws: restored.draws.map(d => ({ ...d, sessionId: d.sessionId || restored.sessionId })), sheetConnection: s.sheetConnection || null, revision: s.revision, sessionId: crypto.randomUUID(), pin: s.pin, source: typeof restored.source === 'string' ? restored.source : '', importedAt: restored.importedAt || new Date().toISOString(), selectedPrizeId: restored.prizes.some(p => p.id === restored.selectedPrizeId) ? restored.selectedPrizeId : restored.prizes[0].id }));
-        $('sheetUrl').value = state.source.startsWith('https://') ? state.source : ''; toast('กู้คืนกิจกรรมแล้ว');
+        $('sheetUrl').value = state.source.startsWith('https://') ? state.source : ''; csvStatus(''); toast('กู้คืนกิจกรรมแล้ว');
       } });
     } catch (error) { toast(error instanceof SyntaxError ? 'ไฟล์นี้ไม่ใช่ไฟล์สำรอง JSON ที่ถูกต้อง' : error.message, true); }
   });
@@ -795,11 +887,11 @@
     catch (error) { toast(error.message, true); }
   });
   $('exportButton').addEventListener('click', () => { if (!locked && !busy && state.draws.length) download(C.exportCSV(state), 'text/csv;charset=utf-8', 'cosmic-wish-results.csv'); });
-  $('backupButton').addEventListener('click', () => { if (!locked && !busy) { const backup = { ...state, pin: null }; download(JSON.stringify(backup, null, 2), 'application/json', 'cosmic-wish-backup.json'); } });
+  $('backupButton').addEventListener('click', backupActivity);
   $('resetButton').addEventListener('click', async () => {
     if (locked || busy) return;
     await formDialog({ title: 'เริ่มกิจกรรมใหม่?', description: 'รายชื่อและผู้ชนะของกิจกรรมปัจจุบันจะถูกล้าง คงรายการรางวัลและ PIN ไว้\nแนะนำให้ส่งออกผลและสำรองกิจกรรมก่อนยืนยัน', confirm: 'ล้างและเริ่มกิจกรรมใหม่', submit: async () => {
-      await mutate(s => ({ ...s, sessionId: crypto.randomUUID(), total: 0, participants: [], draws: [], source: '', importedAt: null, selectedPrizeId: s.prizes[0].id })); $('sheetUrl').value = ''; toast('พร้อมสำหรับกิจกรรมใหม่แล้ว');
+      await mutate(s => ({ ...s, sessionId: crypto.randomUUID(), total: 0, sourceRows: 0, participants: [], draws: [], source: '', importedAt: null, selectedPrizeId: s.prizes[0].id })); $('sheetUrl').value = ''; csvStatus(''); toast('พร้อมสำหรับกิจกรรมใหม่แล้ว');
     } });
   });
   $('fullscreenButton').addEventListener('click', async () => {
@@ -835,7 +927,7 @@
   $('settingsButton').addEventListener('click', () => { if (!$('settingsDialog').open) $('settingsDialog').showModal(); });
   $('closeSettingsButton').addEventListener('click', () => $('settingsDialog').close());
   $('settingsDialog').addEventListener('close', () => $('settingsButton').focus({ preventScroll: true }));
-  for (const id of ['themeForest', 'themeSpace']) $(id).addEventListener('change', event => { if (event.target.checked) applyAppearance({ ...appearance, theme: event.target.value }); });
+  for (const id of ['themeForest', 'themeSpace', 'themePicnic']) $(id).addEventListener('change', event => { if (event.target.checked) applyAppearance({ ...appearance, theme: event.target.value }); });
   $('motionEnabled').addEventListener('change', event => { voyagePaused = !event.target.checked; persistAppearance(); refreshVoyage(); });
   $('sceneSpeed').addEventListener('input', event => { appearance.speed = Number(event.target.value); ambientScene?.setSpeed(appearance.speed); fastCruise = appearance.speed>1.25; $('speedReadout').textContent=appearance.speed<1?'นุ่มนวล':appearance.speed>1?'คึกคัก':'ปกติ'; $('sceneSpeedButton').textContent=fastCruise?'กลับสู่ความเร็วปกติ':'เพิ่มความเร็วฉาก';$('sceneSpeedButton').setAttribute('aria-pressed',String(fastCruise));persistAppearance(); });
   $('openManageButton').addEventListener('click', () => openManagement('participants'));
@@ -868,6 +960,14 @@
     } catch (error) { $('saveStatus').textContent = 'เปิดกิจกรรมไม่สำเร็จ'; $('saveStatus').classList.add('error'); toast(error.message, true); }
   }
   // Scene failures must never prevent loading the activity or drawing prizes.
-  init();
+  // A direct preview link only enters the demo path. Leave the saved theme untouched.
+  const picnicPreview = window.location?.hash === '#picnic-preview';
+  if (picnicPreview) appearance.theme = 'picnic';
   applyAppearance(appearance, false);
+  init().then(() => {
+    if (window.location?.hash === '#participants' && state) openManagement('participants');
+    if (picnicPreview && state && appearance.theme === 'picnic') {
+      startPreview().catch(error => toast(error.message, true));
+    }
+  });
 })();

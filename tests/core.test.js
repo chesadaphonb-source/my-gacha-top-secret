@@ -19,6 +19,41 @@ test('CSV preserves leading zero IDs, Thai, quoted commas, escaped quotes and mu
 test('CSV rejects duplicate IDs, missing fields, invalid quotes and duplicate headers', () => {
   for (const text of ['id,name\n1,A\n1,B', 'id,name\n,A', 'id,name\n1,', 'id,name,x\n1,A', 'id,name\n1,"A', 'id,id\n1,A', 'id,name\n1,"A"oops']) assert.throws(() => C.parseCSV(text));
 });
+test('CSV review counts the sheet rows, keeps one ticket per exact ID and reports the original rows', () => {
+  const ids = Array.from({length:646}, (_,i)=>i+2);
+  for (const [first,second] of [[3,8],[45,68],[61,568],[122,620],[35,647]]) ids[second-2] = first;
+  const data = ['ID,Name', ...ids.map(id=>'00'+id+',Test '+id)].join('\r\n');
+  assert.throws(()=>C.parseCSV(data),/รหัสซ้ำ/);
+  const review = C.parseCSV(data,{reviewDuplicates:true});
+  assert.equal(review.rowCount,646);
+  assert.equal(review.participants.length,641);
+  assert.equal(new Set(review.participants.map(p=>p.id)).size,641);
+  assert.equal(review.duplicates.length,5);
+  assert.deepEqual(review.duplicates.at(-1),{original:35,repeated:647});
+  assert.equal(review.participants[0].id,'002');
+});
+
+test('duplicate review compares every field and preserves separate IDs with the same name', () => {
+  const options={reviewDuplicates:true};
+  const data='\uFEFFid,name,note\n\n01,คนแรก,"a\nb"\n02,คนแรก,-\n01, คนแรก ,"a\nb"\n01,คนแรก,"a\nb"\n';
+  const review=C.parseCSV(data,options);
+  assert.equal(review.rowCount,4);
+  assert.equal(review.participants.length,2);
+  assert.deepEqual(review.duplicates,[{original:3,repeated:5},{original:3,repeated:6}]);
+  for (const value of ['01,ชื่ออื่น,"a\nb"','01,คนแรก,b']) {
+    assert.throws(()=>C.parseCSV(data+value,options), /3 และ 7/);
+  }
+  assert.throws(()=>C.parseCSV('id,name,x\n1,A,-\n1,A,',options), /ต่างกัน/);
+});
+
+test('sheet import preserves published tab fragments and requests one header row',()=>{
+  const published=new URL(C.normalizeSheetURL('https://docs.google.com/spreadsheets/d/e/abc/pubhtml#gid=62'));
+  assert.equal(published.searchParams.get('gid'),'62');
+  assert.equal(published.searchParams.get('output'),'csv');
+  const normal=new URL(C.normalizeSheetURL('https://docs.google.com/spreadsheets/d/abc/edit#gid=12'));
+  assert.equal(normal.searchParams.get('headers'),'1');
+});
+
 test('Google Sheet links preserve gid and normalize published HTML to CSV', () => {
   const normal = new URL(C.normalizeSheetURL('https://docs.google.com/spreadsheets/d/abc/edit#gid=123'));
   assert.equal(normal.pathname, '/spreadsheets/d/abc/gviz/tq'); assert.equal(normal.searchParams.get('gid'), '123');

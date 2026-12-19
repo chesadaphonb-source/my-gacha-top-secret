@@ -99,6 +99,21 @@ test('hunt footsteps follow strides and pause stops them, while a draw can still
   assert.deepEqual(r.errors,[]);
 });
 
+test('a picnic stays in daylight, plays local food cues and stops them at the result',()=>{
+  const r=rig();r.mixer.toggle();r.worker.send();
+  r.scene({theme:'picnic',night:true,showing:true});
+  r.mixer.ceremony(15);
+  assert.ok(r.bed('day')>0);
+  assert.equal(r.bed('night')+r.bed('cabin'),0);
+  assert.equal(r.effects().length,0);
+  r.mixer.picnic('splat',0,.82,1);
+  assert.equal(r.effects().length,1);
+  r.mixer.reveal(false);
+  assert.equal(r.effects()[0].stopped,true);
+  r.mixer.picnic('toss',0,.75,1);
+  assert.equal(r.effects().length,1);
+});
+
 test('an unavailable audio worker disables playback cleanly and lets the user retry',()=>{
   const r=rig();r.mixer.toggle();r.worker.onerror(new Error('offline'));
   assert.equal(r.errors.length,1);assert.equal(r.ui.enabled,false);assert.equal(r.ctx.state,'closed');

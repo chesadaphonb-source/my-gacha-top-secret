@@ -56,7 +56,7 @@ async function bootUi(withScenes = false, audioEnv = {}) {
     setSpeed() {}, start() {}, pause() {}, destroy() { this.destroyed = true; } }; scenes.push(scene); return scene; } };
   const sandbox = {
     window: { WishCore: C, WishSheets: Sheets, WishAppearance: require('../appearance.js'), ...audioEnv,
-      ...(withScenes ? { ForestScene: factory, CosmicSpace: factory } : {}),
+      ...(withScenes ? { PicnicScene: factory, ForestScene: factory, CosmicSpace: factory } : {}),
       localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
       crypto: require('node:crypto').webcrypto, addEventListener() {} },
     document: { hidden: false, body: element(), getElementById: get, querySelector: get, querySelectorAll: selector => selector === '.manage-tab' ? tabs : selector === '[data-panel]' ? panels : [], createElement: element, addEventListener(type, fn) { if (!documentHandlers.has(type)) documentHandlers.set(type, []); documentHandlers.get(type).push(fn); } },
@@ -77,17 +77,50 @@ test('missing scene module still opens the saved activity and enables management
 test('gear switches themes and management tabs without writing or changing the activity', async () => {
   const { get, sandbox, stored, scenes, writes, saved, original } = await bootUi(true);
   get('settingsButton').emit('click'); assert.equal(get('settingsDialog').open, true);
-  for (const name of ['space', 'forest']) {
-    const radio = get(name === 'space' ? 'themeSpace' : 'themeForest'); radio.value = name; radio.checked = true; radio.emit('change');
+  for (const name of ['space', 'picnic', 'forest']) {
+    const radio = get({space:'themeSpace', picnic:'themePicnic', forest:'themeForest'}[name]);
+    radio.value = name; radio.checked = true; radio.emit('change');
+    if (name==='picnic') {
+      assert.equal(get('themePicnic').checked,true);
+      assert.equal(get('themeSpace').checked,false);
+      assert.equal(get('themeForest').checked,false);
+      assert.equal(get('huntControls').hidden,true);
+      assert.equal(get('forestNightRow').hidden,true);
+      assert.match(get('themeTitle').textContent,/ปิกนิก/);
+    }
     assert.equal(sandbox.document.body.dataset.theme, name);
     assert.equal(JSON.parse(stored.get('wish-appearance-v1')).theme, name);
   }
-  assert.equal(scenes.length, 3); assert.ok(scenes.slice(0, -1).every(scene => scene.destroyed));
+  assert.equal(scenes.length, 4); assert.ok(scenes.slice(0, -1).every(scene => scene.destroyed));
   get('openManageButton').emit('click'); assert.equal(get('managementDialog').open, true);
   assert.equal(get('panelParticipants').hidden, false); assert.equal(get('panelPrizes').hidden, true);
   get('tabPrizes').emit('click'); assert.equal(get('panelPrizes').hidden, false); assert.equal(get('panelParticipants').hidden, true);
   get('openHistoryButton').emit('click'); assert.equal(get('panelHistory').hidden, false);
   assert.deepEqual(saved, original); assert.equal(writes.length, 0); assert.equal(get('poolCount').textContent, '1');
+});
+
+test('participant import presents duplicates, keeps errors inside management, and cancels without writing',async()=>{
+  const {get,writes,saved,original}=await bootUi(true,{location:{hash:'#participants'}});
+  assert.equal(get('managementDialog').open,true);
+  const input=get('csvFile');
+  const select=text=>{
+    input.files=[{size:text.length,name:'demo.csv',text:async()=>text}];
+    return input.emit('change');
+  };
+  await select('id,name\n01,A\n01,B');
+  assert.equal(get('csvStatus').hidden,false);
+  assert.match(get('csvStatus').textContent,/2 และ 3/);
+  assert.equal(get('poolCount').textContent,'1');
+  const pending=select('id,name\n01,A\n02,B\n01,A');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('csvStatus').hidden,true);
+  assert.equal(get('actionDialog').open,true);
+  assert.match(get('dialogDescription').textContent,/3 แถวข้อมูล · 2 รหัสไม่ซ้ำ/);
+  assert.match(get('dialogConfirm').textContent,/ข้ามแถวซ้ำและใช้ 2 คน/);
+  get('dialogCancel').emit('click');await pending;
+  assert.deepEqual(saved,original);
+  assert.equal(writes.length,0);
+  assert.equal(get('poolCount').textContent,'1');
 });
 
 test('speaker buttons share opt-in and volume settings without altering activity data',async()=>{

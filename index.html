@@ -8,17 +8,25 @@
   <title>Forest Wish · สวนแห่งความโชคดี</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preload" href="assets/forest-clearing-v1.png" as="image">
-  <link rel="preload" href="assets/forest-animals-v2.png" as="image">
-  <link rel="preload" href="assets/forest-ecosystem-v1.png" as="image">
-  <link rel="preload" href="assets/forest-fox-hunt-v1.png" as="image">
-  <link rel="preload" href="assets/forest-flee-v1.png" as="image">
-  <link rel="preload" href="assets/forest-drinking-v1.png" as="image">
-  <link rel="preload" href="assets/forest-foreground-v1.png" as="image">
-  <link rel="preload" href="assets/forest-sunset-v1.png" as="image">
-  <link rel="preload" href="assets/forest-night-v1.png" as="image">
-  <link rel="preload" href="assets/forest-bats-v1.png" as="image">
-  <link rel="preload" href="assets/forest-bats-extra-v1.png" as="image">
-  <link rel="preload" href="assets/forest-sleep-v1.png" as="image">
+  <!-- The server reads this manifest, but only the selected theme should load its sprites. -->
+  <template id="sceneAssets">
+    <img src="assets/forest-animals-v2.png" alt="">
+    <img src="assets/forest-ecosystem-v1.png" alt="">
+    <img src="assets/forest-fox-hunt-v1.png" alt="">
+    <img src="assets/forest-flee-v1.png" alt="">
+    <img src="assets/forest-drinking-v1.png" alt="">
+    <img src="assets/forest-foreground-v1.png" alt="">
+    <img src="assets/forest-sunset-v1.png" alt="">
+    <img src="assets/forest-night-v1.png" alt="">
+    <img src="assets/forest-bats-v1.png" alt="">
+    <img src="assets/forest-bats-extra-v1.png" alt="">
+    <img src="assets/forest-sleep-v1.png" alt="">
+    <img src="assets/picnic-friends-v1.png" alt="">
+    <img src="assets/picnic-feast-v1.png" alt="">
+    <img src="assets/picnic-hands-v1.png" alt="">
+    <img src="assets/picnic-extras-v1.png" alt="">
+    <img src="assets/picnic-splat-v1.png" alt="">
+  </template>
   <script src="core.js" defer></script>
   <script src="sheet-sync.js" defer></script>
   <script src="appearance.js" defer></script>
@@ -28,6 +36,7 @@
   <script src="forest-ecosystem.js" defer></script>
   <script src="forest-scene.js" defer></script>
   <script src="forest-reveal.js" defer></script>
+  <script src="picnic-scene.js" defer></script>
   <script src="sound-bank.js" defer></script>
   <script src="soundscape.js" defer></script>
   <script src="script.js" defer></script>
@@ -71,7 +80,11 @@
         <label for="sheetUrl">ลิงก์ Google Sheet ที่เผยแพร่เป็น CSV</label>
         <div class="input-action"><input id="sheetUrl" type="url" placeholder="https://docs.google.com/…/pub?output=csv" autocomplete="off"><button id="loadButton" class="button secondary" disabled>โหลดรายชื่อ</button></div>
         <p class="micro">คอลัมน์แรก: รหัส · คอลัมน์ที่สอง: ชื่อ · ที่เหลือ: รายละเอียด</p>
-        <div class="source-bottom"><span id="sourceSummary" class="muted">ยังไม่ได้โหลดรายชื่อ</span><label class="file-button">เลือกไฟล์ CSV<input id="csvFile" type="file" accept=".csv,text/csv" disabled></label></div>
+        <div class="source-bottom">
+          <span id="sourceSummary" class="muted">ยังไม่ได้โหลดรายชื่อ</span>
+          <label class="file-button">เลือกไฟล์ CSV<input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvStatus" disabled></label>
+        </div>
+        <p id="csvStatus" class="csv-status" role="status" aria-live="polite" hidden></p>
         <div id="sampleWrap" class="sample-wrap" hidden><div class="sample-heading">ตัวอย่างรายชื่อที่ยังมีสิทธิ์ <span>3 คนแรก</span></div><div id="sampleRows"></div></div>
       </section>
       <section class="manage-panel" id="panelPrizes" data-panel="prizes" role="tabpanel" aria-labelledby="tabPrizes" hidden>
@@ -92,7 +105,11 @@
 
   <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsTitle">
     <div class="drawer-header"><div><p class="eyebrow">MAKE IT YOURS</p><h2 id="settingsTitle">บรรยากาศของคุณ</h2></div><button id="closeSettingsButton" class="icon-button" aria-label="ปิดตั้งค่าธีม">×</button></div>
-    <div class="settings-body"><fieldset class="theme-options"><legend>เลือกธีม</legend><label class="theme-option"><input id="themeForest" type="radio" name="appearanceTheme" value="forest" checked><img src="assets/forest-clearing-v1.png" width="1672" height="941" alt="ลานหญ้าเปิดโล่งยามเย็น"><span><strong>ลานป่าเปิดโล่ง</strong><small>สัตว์เดินเล่นและแสงหิ่งห้อย</small></span></label><label class="theme-option"><input id="themeSpace" type="radio" name="appearanceTheme" value="space"><img src="assets/cockpit-frame-v1.png" width="1672" height="941" alt="ห้องนักบินอวกาศ"><span><strong>ยานสำรวจอวกาศ</strong><small>ล่องชมดาวและสุ่มด้วยการวาร์ป</small></span></label></fieldset>
+    <div class="settings-body"><fieldset class="theme-options"><legend>เลือกธีม</legend>
+      <label class="theme-option"><input id="themeForest" type="radio" name="appearanceTheme" value="forest" checked><img src="assets/forest-clearing-v1.png" width="1672" height="941" alt="ลานหญ้าเปิดโล่งยามเย็น"><span><strong>ลานป่าเปิดโล่ง</strong><small>สัตว์เดินเล่นและแสงหิ่งห้อย</small></span></label>
+      <label class="theme-option"><input id="themeSpace" type="radio" name="appearanceTheme" value="space"><img src="assets/cockpit-frame-v1.png" width="1672" height="941" alt="ห้องนักบินอวกาศ"><span><strong>ยานสำรวจอวกาศ</strong><small>ล่องชมดาวและสุ่มด้วยการวาร์ป</small></span></label>
+      <label class="theme-option picnic-option"><input id="themePicnic" type="radio" name="appearanceTheme" value="picnic"><img src="assets/picnic-yard-v1.png" width="1672" height="941" alt="บ้านหมีใต้ต้นโอ๊ก"><span><strong>ปิกนิกหน้าบ้านหมี</strong><small>จัดโต๊ะกับเพื่อน ๆ แล้วเล่นปาอาหาร</small></span></label>
+    </fieldset>
       <div class="setting-row"><label for="motionEnabled">เปิดการเคลื่อนไหว<small>สัตว์ ใบไม้ หิ่งห้อย หรือฉากอวกาศ</small></label><input id="motionEnabled" type="checkbox" checked></div>
       <div id="forestNightRow" class="setting-row"><label for="forestNight">ป่ากลางคืน<small>แสงจันทร์ ดาว และสัตว์นอนพัก</small></label><input id="forestNight" type="checkbox"></div>
       <div class="setting-range"><label for="sceneSpeed">ความเร็วฉาก <output id="speedReadout" for="sceneSpeed">ปกติ</output></label><input id="sceneSpeed" type="range" min="0.5" max="1.5" step="0.25" value="1"><div><span>นุ่มนวล</span><span>คึกคัก</span></div></div>

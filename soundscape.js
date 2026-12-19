@@ -38,8 +38,8 @@
     }
     function balance() {
       if (!context) return;
-      const forest = scene.theme === 'forest', show = scene.showing;
-      const night = scene.night || (show && flightTime >= 5);
+      const forest = scene.theme !== 'space', show = scene.showing;
+      const night = scene.theme === 'forest' && (scene.night || (show && flightTime >= 5));
       const bed = show ? (result ? .23 : flightTime >= 12 ? .29 : .58) : 1;
       const mix = { stream: forest ? (night ? .54 : .85) : 0, day: forest && !night ? 1 : 0,
         night: forest && night ? 1 : 0, cabin: forest ? 0 : .95 };
@@ -121,7 +121,7 @@
       if (scene.theme==='forest') {
         once('glow', 6, .91);
         once('wings', 12, .88);
-      } else once('warp', 0, .69);
+      } else if (scene.theme==='space') once('warp', 0, .69);
     }
 
     function receive({name,rate,channels}) {
@@ -148,7 +148,7 @@
       master = gain(context.destination,0);
       ambience = gain(master,levels.ambience/100);
       effects = gain(master,levels.effects/100);
-      const first = scene.theme==='space' ? 'cabin' : scene.night ? 'night' : 'day';
+      const first = scene.theme==='space' ? 'cabin' : scene.theme==='forest' && scene.night ? 'night' : 'day';
       const order = new Set([first,'prize','stream','step','leaves', ...Object.keys(bank.lengths)]);
       // Synthesis runs off the animation thread. Only the finished PCM buffers cross over.
       worker = new env.Worker('sound-bank.js');
@@ -210,6 +210,9 @@
         notify();
       }),
       setScene:guard(setScene), hunt:guard(hunt), ceremony:guard(ceremony),
+      picnic:guard((name, pan, volume, speed) => {
+        if (scene.showing && scene.theme==='picnic' && !result) play(name, volume, {pan, speed});
+      }),
       reveal:guard((announce=true) => {
         if (result || !scene.showing) return;
         result = true;

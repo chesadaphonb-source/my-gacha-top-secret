@@ -6,6 +6,7 @@
   'use strict';
   const files={
     forest:['forest-clearing-v1','forest-animals-v2','forest-drinking-v1','forest-foreground-v1','forest-sleep-v1','forest-sunset-v1','forest-bats-v1','forest-bats-extra-v1','forest-night-v1','forest-ecosystem-v1','forest-fox-hunt-v1','forest-flee-v1'].map(name=>`assets/${name}.png`),
+    picnic:['yard','friends','feast','hands','extras','splat'].map(name=>`assets/picnic-${name}-v1.png`),
     space:['assets/cockpit-frame-v1.png','assets/pilot-seat-v1.png']
   };
   const allowed=new Set(Object.values(files).flat());
